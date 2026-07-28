@@ -1,4 +1,4 @@
-# Prospector de Sites — v2.1.0
+# Prospector de Sites — v2.1.1
 
 Prospecção semi-automática de clientes com sites ruins: acha, redesenha, publica e oferta.
 
@@ -42,4 +42,4 @@ Tudo na pasta conectada: `prospector-config.json` (preferências e credenciais �
 
 ## Como atualizar
 
-No chat: `/plugin marketplace update arrecheneto-plugins` e reinicie o app (versão certa: 2.1.0). Da 2.1.0 em diante, atualiza sozinho.
+No chat: `/plugin marketplace update arrecheneto-plugins` e reinicie o app (versão certa: 2.1.1). Da 2.1.0 em diante, atualiza sozinho.
