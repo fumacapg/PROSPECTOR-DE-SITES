@@ -17,7 +17,8 @@ def ler_config():
 PORTA = 8765
 CAMPOS = ['slug','nome','nicho','cidade','nota','avaliacoes','email','telefone','whatsapp',
           'siteAntigo','motivo','status','urlNova','dataProposta','valor','obs',
-          'contratoStatus','contratoEm','manutencao','pago','docCliente','endCliente']
+          'contratoStatus','contratoEm','manutencao','pago','docCliente','endCliente',
+          'plano','pagamentoManutencao','diaPagamento','valorSetupIsento']
 
 def conexao():
     c = sqlite3.connect(DB)
@@ -27,7 +28,8 @@ def conexao():
         status TEXT DEFAULT 'novo', urlNova TEXT, dataProposta TEXT, valor REAL, obs TEXT,
         contratoStatus TEXT DEFAULT 'pendente', contratoEm TEXT, manutencao REAL, pago INTEGER DEFAULT 0,
         atualizado TEXT DEFAULT (datetime('now','localtime')))''')
-    for col, tipo in [('contratoStatus',"TEXT DEFAULT 'pendente'"),('contratoEm','TEXT'),('manutencao','REAL'),('pago','INTEGER DEFAULT 0'),('docCliente','TEXT'),('endCliente','TEXT')]:
+    for col, tipo in [('contratoStatus',"TEXT DEFAULT 'pendente'"),('contratoEm','TEXT'),('manutencao','REAL'),('pago','INTEGER DEFAULT 0'),('docCliente','TEXT'),('endCliente','TEXT'),
+                       ('plano','TEXT'),('pagamentoManutencao','TEXT'),('diaPagamento','INTEGER'),('valorSetupIsento','REAL')]:
         try: c.execute('ALTER TABLE leads ADD COLUMN %s %s' % (col, tipo))
         except sqlite3.OperationalError: pass
     return c
@@ -65,7 +67,7 @@ class App(SimpleHTTPRequestHandler):
             hg = dict(cfg.get('hostgator', {}))
             hg['senhaDefinida'] = bool(hg.get('senha'))
             hg.pop('senha', None)  # a senha NUNCA sai do arquivo
-            return self._json(200, {'contratante': cfg.get('contratante', {}), 'hostgator': hg})
+            return self._json(200, {'contratante': cfg.get('contratante', {}), 'hostgator': hg, 'servico': cfg.get('servico', {})})
         if self.path.split('?')[0] == '/api/leads':
             c = conexao(); c.row_factory = sqlite3.Row
             rows = [dict(r) for r in c.execute('SELECT * FROM leads').fetchall()]; c.close()
@@ -83,7 +85,7 @@ class App(SimpleHTTPRequestHandler):
     def do_PUT(self):
         if self.path.split('?')[0] == '/api/config':
             cfg = ler_config(); corpo = self._corpo()
-            if 'contratante' in corpo or 'hostgator' in corpo:
+            if 'contratante' in corpo or 'hostgator' in corpo or 'servico' in corpo:
                 if 'contratante' in corpo:
                     ct = cfg.get('contratante', {})
                     ct.update({k: v for k, v in corpo['contratante'].items() if isinstance(v, str)})
@@ -95,6 +97,26 @@ class App(SimpleHTTPRequestHandler):
                         if k == 'senha' and v == '': continue  # em branco = mantém a atual
                         hg[k] = v
                     cfg['hostgator'] = hg
+                if 'servico' in corpo and isinstance(corpo['servico'], dict):
+                    sv = cfg.get('servico', {})
+                    body = corpo['servico']
+                    if 'prazoEntregaDias' in body:
+                        try: sv['prazoEntregaDias'] = int(body['prazoEntregaDias'])
+                        except (TypeError, ValueError): pass
+                    if 'planos' in body and isinstance(body['planos'], dict):
+                        planos = sv.get('planos', {})
+                        for k, v in body['planos'].items():
+                            if not isinstance(v, dict): continue
+                            p = planos.get(k, {})
+                            if isinstance(v.get('nome'), str): p['nome'] = v['nome']
+                            for campo in ('valorSetup', 'manutencaoMensal', 'manutencaoAnual'):
+                                if campo in v:
+                                    try: p[campo] = float(v[campo])
+                                    except (TypeError, ValueError): pass
+                            if 'descontoSetupNoAnual' in v: p['descontoSetupNoAnual'] = bool(v['descontoSetupNoAnual'])
+                            planos[k] = p
+                        sv['planos'] = planos
+                    cfg['servico'] = sv
             else:  # compatibilidade: corpo plano = contratante
                 ct = cfg.get('contratante', {})
                 ct.update({k: v for k, v in corpo.items() if isinstance(v, str)})

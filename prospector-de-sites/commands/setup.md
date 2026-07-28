@@ -59,11 +59,21 @@ Salve tudo em `prospector-config.json` na pasta conectada, neste formato:
   "envio": { "modo": "rascunho" },
   "hospedagem": { "provedor": "hostgator" },
   "hostgator": { "usuario": "", "dominio": "", "servidor": "", "senha": "", "pastaBase": "clientes" },
-  "hostinger": { "dominio": "" }
+  "hostinger": { "dominio": "" },
+  "servico": {
+    "prazoEntregaDias": 30,
+    "planos": {
+      "basico": { "nome": "Básico", "valorSetup": 497, "manutencaoMensal": 97, "manutencaoAnual": 970, "descontoSetupNoAnual": true },
+      "medio": { "nome": "Médio", "valorSetup": 897, "manutencaoMensal": 147, "manutencaoAnual": 1470, "descontoSetupNoAnual": true },
+      "pro": { "nome": "Pro", "valorSetup": 1497, "manutencaoMensal": 247, "manutencaoAnual": 2470, "descontoSetupNoAnual": true }
+    }
+  }
 }
 ```
 
 Se os dados da hospedagem escolhida foram informados, teste a conexão seguindo a skill correspondente (`deploy-hostgator` ou `deploy-hostinger`): publique uma página de teste simples e informe a URL pública ao usuário. Se o teste falhar, diagnostique (credenciais/token, servidor, método de upload) antes de concluir.
+
+O bloco `servico` acima é o valor PADRÃO — grave-o só se ainda não existir (não sobrescreva planos que o usuário já editou). Explique ao usuário que os valores dos planos (nome, valor de implementação, manutenção mensal/anual, desconto no anual) e o prazo de entrega padrão podem ser ajustados a qualquer momento na aba **Configurações** do dashboard, seção **Planos de serviço e prazo** — é o que o `/contrato` usa pra preencher a Cláusula 2ª (valor) e a Cláusula 4ª (manutenção) automaticamente.
 
 ## 6. Dashboard inicial (SEMPRE rodar, mesmo se o config já existia)
 
