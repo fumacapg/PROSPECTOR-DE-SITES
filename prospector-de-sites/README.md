@@ -1,4 +1,4 @@
-# Prospector de Sites
+# Prospector de Sites — v2.1.0
 
 Prospecção semi-automática de clientes com sites ruins: acha, redesenha, publica e oferta.
 
@@ -39,3 +39,7 @@ Duas opções, escolhidas no `/setup`:
 ## Onde ficam os dados
 
 Tudo na pasta conectada: `prospector-config.json` (preferências e credenciais — a senha do cPanel fica em texto no seu computador, nunca no chat), `leads.md` (pipeline) e `sites/[slug]/` (páginas criadas).
+
+## Como atualizar
+
+No chat: `/plugin marketplace update arrecheneto-plugins` e reinicie o app (versão certa: 2.1.0). Da 2.1.0 em diante, atualiza sozinho.
