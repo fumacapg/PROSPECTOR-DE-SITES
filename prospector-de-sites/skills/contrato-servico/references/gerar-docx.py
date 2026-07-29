@@ -2,8 +2,10 @@
 # -*- coding: utf-8 -*-
 """Gera o contrato .docx TRAVADO (somente leitura, com regiões editáveis para o cliente).
 Uso: python3 gerar-docx.py dados.json saida.docx
-dados.json: mesmas chaves do contrato-template.html (NOME_CLIENTE, VALOR, ... ) +
-  "MANUTENCAO": true/false e "VALOR_MANUTENCAO" quando houver.
+dados.json: mesmas chaves do contrato-template.html (NOME_CLIENTE, TEXTO_OBJETO, TEXTO_PUBLICACAO,
+  NOME_PLANO, VALOR, ...) + "MANUTENCAO": true/false e, quando houver, VALOR_MANUTENCAO,
+  TEXTO_MANUTENCAO_FORMATO, VIGENCIA_MANUTENCAO, TEXTO_RENOVACAO, TEXTO_RESCISAO_EXTRA (ver o
+  comentário no fim de contrato-template.html para como calcular cada uma).
 Campos que o CLIENTE preenche (regiões editáveis): CPF_CNPJ_CLIENTE, ENDERECO_CLIENTE (se vierem
 como "(preencher)"), data e assinatura do contratante."""
 import json, sys
@@ -66,16 +68,16 @@ def clausula(n, titulo, texto):
     par(doc, 'Cláusula %sª — %s' % (n, titulo), bold=True, antes=12)
     par(doc, texto)
 
-clausula(1, 'Do objeto', 'O presente contrato tem por objeto a criação de nova versão da página na internet do CONTRATANTE (%s), incluindo: redesign completo do layout com manutenção da identidade visual (logotipo, cores e imagens fornecidas), redação aprimorada do conteúdo existente, adaptação para dispositivos móveis e publicação da página no endereço %s.' % (d['URL_SITE_ANTIGO'], d['URL_PUBLICADA']))
-clausula(2, 'Do valor e forma de pagamento', 'Pelos serviços descritos na Cláusula 1ª, o CONTRATANTE pagará ao CONTRATADO(A) o valor total de R$ %s (%s), na seguinte forma: %s.' % (d['VALOR'], d['VALOR_EXTENSO'], d['FORMA_PAGAMENTO']))
+clausula(1, 'Do objeto', 'O presente contrato tem por objeto %s, incluindo: redesign completo do layout com manutenção da identidade visual (logotipo, cores e imagens fornecidas), redação aprimorada do conteúdo existente, adaptação para dispositivos móveis e %s.' % (d['TEXTO_OBJETO'], d['TEXTO_PUBLICACAO']))
+clausula(2, 'Do valor e forma de pagamento', 'Pelos serviços descritos na Cláusula 1ª — plano %s —, o CONTRATANTE pagará ao CONTRATADO(A) o valor total de R$ %s (%s), na seguinte forma: %s.' % (d['NOME_PLANO'], d['VALOR'], d['VALOR_EXTENSO'], d['FORMA_PAGAMENTO']))
 clausula(3, 'Do prazo de entrega', 'A página em sua versão final será entregue e publicada em até %s a contar da assinatura deste contrato e do fornecimento, pelo CONTRATANTE, dos materiais e aprovações necessários. Está incluída %s rodada(s) de ajustes de texto e imagens após a entrega.' % (d['PRAZO_ENTREGA'], d['RODADAS_AJUSTES']))
 n = 4
 if d.get('MANUTENCAO'):
-    clausula(4, 'Da manutenção mensal', 'O CONTRATANTE contrata ainda o serviço de manutenção mensal da página (hospedagem, pequenas atualizações de texto/imagens e suporte), pelo valor de R$ %s mensais, com vigência a partir da publicação e renovação automática mensal.' % d['VALOR_MANUTENCAO'])
+    clausula(4, 'Da manutenção mensal', 'O CONTRATANTE contrata ainda o serviço de manutenção mensal da página (hospedagem, pequenas atualizações de texto/imagens e suporte) do plano %s, %s, com vigência a partir de %s e renovação automática %s, salvo manifestação em contrário nos termos da Cláusula %sª.' % (d['NOME_PLANO'], d['TEXTO_MANUTENCAO_FORMATO'], d['VIGENCIA_MANUTENCAO'], d['TEXTO_RENOVACAO'], n + 3))
     n = 5
 clausula(n, 'Do conteúdo e responsabilidades', 'O CONTRATANTE declara ser titular ou possuir autorização de uso de todos os textos, imagens, logotipo e informações fornecidos, responsabilizando-se pela veracidade das informações profissionais divulgadas. O CONTRATADO(A) compromete-se a não inserir na página informações não fornecidas ou não aprovadas pelo CONTRATANTE.')
 clausula(n+1, 'Da hospedagem e domínio', d['TEXTO_HOSPEDAGEM'])
-clausula(n+2, 'Da rescisão', 'Este contrato poderá ser rescindido por qualquer das partes mediante comunicação por escrito. Em caso de rescisão pelo CONTRATANTE após o início dos trabalhos, será devido o valor proporcional aos serviços já executados. Serviços de manutenção mensal, quando contratados, podem ser cancelados por qualquer parte com aviso prévio de 30 (trinta) dias.')
+clausula(n+2, 'Da rescisão', 'Este contrato poderá ser rescindido por qualquer das partes mediante comunicação por escrito. Em caso de rescisão pelo CONTRATANTE após o início dos trabalhos, será devido o valor proporcional aos serviços já executados. Serviços de manutenção mensal, quando contratados, podem ser cancelados por qualquer parte com aviso prévio de 30 (trinta) dias.%s' % d.get('TEXTO_RESCISAO_EXTRA', ''))
 clausula(n+3, 'Do foro', 'Fica eleito o foro da comarca de %s para dirimir quaisquer controvérsias oriundas deste contrato.' % d['CIDADE_FORO'])
 
 p = par(doc, antes=18); run(p, d['CIDADE_ASSINATURA'] + ', ')

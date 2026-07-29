@@ -27,10 +27,28 @@ CREATE TABLE IF NOT EXISTS leads(
   status TEXT DEFAULT 'novo', urlNova TEXT, dataProposta TEXT, valor REAL, obs TEXT,
   contratoStatus TEXT DEFAULT 'pendente', contratoEm TEXT, manutencao REAL, pago INTEGER DEFAULT 0,
   docCliente TEXT, endCliente TEXT,
+  plano TEXT, pagamentoManutencao TEXT, diaPagamento INTEGER, valorSetupIsento REAL,
   atualizado TEXT DEFAULT (datetime('now','localtime')));
 ```
 
 Status: `novo | redesenhado | publicado | proposta | respondeu | fechado | descartado`. `slug` é a chave.
+
+`plano` (nome do plano fechado), `pagamentoManutencao` (`mensal`|`anual`) e `diaPagamento` (1-31, dia de cobrança da manutenção) alimentam o `/contrato` — ver skill `contrato-servico`. `valorSetupIsento` só é preenchido quando o valor de implementação saiu isento (manutenção anual com desconto): guarda o valor cheio do plano, usado na Cláusula de rescisão se o cliente cancelar antes do prazo. Editáveis no modal ✎ dados do card (campos "Plano contratado", "Manutenção — pagamento" e "Dia de pagamento").
+
+## Config `servico` (planos e prazo, editados na aba Configurações → "Planos de serviço e prazo")
+
+```json
+"servico": {
+  "prazoEntregaDias": 30,
+  "planos": {
+    "basico": { "nome": "Básico", "valorSetup": 497, "manutencaoMensal": 97, "manutencaoAnual": 970, "descontoSetupNoAnual": true },
+    "medio": { "nome": "Médio", "valorSetup": 897, "manutencaoMensal": 147, "manutencaoAnual": 1470, "descontoSetupNoAnual": true },
+    "pro": { "nome": "Pro", "valorSetup": 1497, "manutencaoMensal": 247, "manutencaoAnual": 2470, "descontoSetupNoAnual": true }
+  }
+}
+```
+
+Servido (sem segredos) via `GET /api/config` (chave `servico`) e salvo via `PUT /api/config` (`{"servico": {...}}`). Gravado com os valores padrão acima no `/setup` se ainda não existir.
 
 ## Como os comandos atualizam (SEMPRE os 2 passos)
 
@@ -45,8 +63,8 @@ EOF
 ```
    - `/prospectar` → insere leads (`novo`) e descartados (`descartado`, motivo em `obs`). NUNCA sobrescreva um lead cujo status já avançou.
    - `/redesenhar` → `status='redesenhado'` · `/publicar` → `status='publicado'`, `urlNova` · `/proposta` → `status='proposta'`, `dataProposta`.
-   - Usuário conta que respondeu/fechou → `status='respondeu'|'fechado'`, `valor` (+ `manutencao` se houver mensalidade).
-   - `/contrato` → `contratoStatus='enviado'` + `contratoEm`. Cliente assinou → `contratoStatus='assinado'`. Pagamento recebido → `pago=1`.
+   - Usuário conta que respondeu/fechou → `status='respondeu'|'fechado'`, `valor` (+ `manutencao` se houver mensalidade), `plano`, `pagamentoManutencao`, `diaPagamento` (colete-os se ainda faltarem — ver skill `contrato-servico`).
+   - `/contrato` → `contratoStatus='enviado'` + `contratoEm` + `valorSetupIsento` (se o setup saiu isento). Cliente assinou → `contratoStatus='assinado'`. Pagamento recebido → `pago=1`.
 2. **Regenerar o snapshot**: leia todos os leads do banco e regrave `dashboard.html` do template com o JSON embutido atualizado (`{"atualizado": "...", "leads": [...]}`) — é o fallback para quem abre sem servidor.
 
 Se o banco não existir ainda (usuário antigo), crie-o e importe os leads do snapshot embutido no `dashboard.html` atual antes do upsert. Respeite edições do usuário: antes de regravar um lead, leia o registro atual do banco.
