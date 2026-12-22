@@ -89,4 +89,6 @@ Implementada a Fase 3 (API primeiro, MCP em cima dela). Detalhes em `servidor/AP
 - `servidor/test_crm.py`: 23 testes (API, MCP, recusa de subir exposto sem token). Passam numa base vazia e sobre uma cópia da base real (218 leads).
 - Teste de ponta a ponta com o servidor real numa cópia do `prospector.db`: API com e sem token, arquivos da pasta bloqueados, e o ciclo criar/atualizar/obter/excluir pelo MCP.
 
-**Ainda não feito:** deploy no Coolify, Dockerfile, migração do banco para o volume e ajuste do dashboard HTML (que não está nesta pasta).
+Atualização (2026-12-22): o dashboard (`dashboard.html`) foi reescrito no visual antigo, com Painel, Kanban, Tabela, Financeiro, Follow-up, Contratos e Configuração. Edição de status e de dados pelo modal. Login com `CRM_USUARIO`/`CRM_SENHA`. Novos campos `subdominio` e `previaUrl`, e a rota `GET /api/resumo` com a ferramenta MCP `resumo_financeiro`. Detalhes em `servidor/API.md` e no `CLAUDE.md` da raiz.
+
+**Ainda não feito:** deploy no Coolify (com as variáveis `CRM_USUARIO` e `CRM_SENHA`), commit e push do estado atual, e a aba Sites do dashboard antigo.

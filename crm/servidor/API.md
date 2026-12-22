@@ -21,7 +21,7 @@ Sem `CRM_API_TOKEN` definido (uso local), a API fica aberta e o servidor só sob
 
 ## Leads
 
-Campos (tabela `leads`): `slug` (chave), `nome`, `nicho`, `cidade`, `nota` (número), `avaliacoes` (inteiro), `email`, `telefone`, `whatsapp`, `siteAntigo`, `motivo`, `status`, `urlNova`, `dataProposta`, `valor` (número), `obs`, `contratoStatus`, `contratoEm`, `manutencao` (número), `pago` (0/1), `docCliente`, `endCliente`, `plano`, `pagamentoManutencao`, `diaPagamento` (1–31), `valorSetupIsento` (número).
+Campos (tabela `leads`): `slug` (chave), `nome`, `nicho`, `cidade`, `nota` (número), `avaliacoes` (inteiro), `email`, `telefone`, `whatsapp`, `siteAntigo`, `motivo`, `status`, `urlNova`, `dataProposta`, `valor` (número), `obs`, `contratoStatus`, `contratoEm`, `manutencao` (número), `pago` (0/1), `docCliente`, `endCliente`, `plano`, `pagamentoManutencao`, `diaPagamento` (1–31), `valorSetupIsento` (número), `subdominio` (ex.: `cliente.exemplo.com.br`, preenchido pelo deploy na Hostinger), `previaUrl` (URL completa da prévia do site).
 
 Campo desconhecido, número inválido ou `diaPagamento` fora de 1–31 retornam **400** com a mensagem. Nada é gravado nesse caso. Para limpar um campo, envie `null`.
 
@@ -33,6 +33,10 @@ Campo desconhecido, número inválido ou `diaPagamento` fora de 1–31 retornam 
 | PUT / PATCH | `/api/leads/{slug}` | Altera só os campos enviados. Não muda o slug. | 200, 400, 404 |
 | DELETE | `/api/leads/{slug}` | Apaga de forma permanente. | 200, 404 |
 | GET | `/api/health` | Verificação de saúde (sem token). | 200 |
+| POST | `/api/login` | Corpo `{"usuario","senha"}`. Confere com `CRM_USUARIO`/`CRM_SENHA` e devolve `{"token"}` (a chave da API) para o navegador usar como Bearer. | 200, 401, 503 |
+| GET | `/api/resumo` | Financeiro (`recebido`, `aReceber`, `mrr`, `projecao12`, `fechados`), `followups` (propostas com 4 dias ou mais, com `dias` e `telefone`) e `contratos` (clientes fechados com `contratoStatus`). | 200 |
+
+Páginas públicas, sem token e sem dados: `/`, `/dashboard.html` e `/dashboard-logica.js`. Qualquer outro arquivo da pasta responde 404.
 
 Exemplos:
 
@@ -53,7 +57,7 @@ curl -X PATCH -H "Authorization: Bearer $CRM_API_TOKEN" -H "Content-Type: applic
 
 ## Servidor MCP
 
-`crm_mcp.py` expõe as mesmas operações como ferramentas MCP (`listar_leads`, `obter_lead`, `criar_lead`, `atualizar_lead`, `excluir_lead`). Ele chama esta API, então precisa de `CRM_URL` e, se houver token, `CRM_API_TOKEN`.
+`crm_mcp.py` expõe as mesmas operações como ferramentas MCP (`listar_leads`, `obter_lead`, `criar_lead`, `atualizar_lead`, `excluir_lead`) e `resumo_financeiro` (chama `GET /api/resumo`). Ele chama esta API, então precisa de `CRM_URL` e, se houver token, `CRM_API_TOKEN`.
 
 Registro no Claude Code:
 
@@ -69,4 +73,7 @@ claude mcp add crm -e CRM_URL=http://127.0.0.1:8765 -e CRM_API_TOKEN=<token> -- 
 cd servidor
 python -m unittest -v test_crm
 CRM_TEST_DB=<caminho do prospector.db> python -m unittest -v test_crm   # roda sobre uma cópia da base
+node --test test_dashboard_logica.js                                    # regras do painel (dashboard-logica.js)
 ```
+
+Os testes de `dashboard-logica.js` são chamados por `test_crm` quando `node` está instalado.

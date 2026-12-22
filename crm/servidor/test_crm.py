@@ -27,7 +27,8 @@ with open(CONFIG_TESTE, 'w', encoding='utf-8') as f:
                'contratante': {'nome': 'Contratante Teste'}}, f)
 
 os.environ.update({'DB_PATH': DB_TESTE, 'CONFIG_PATH': CONFIG_TESTE,
-                   'CRM_API_TOKEN': TOKEN, 'HOST': '127.0.0.1'})
+                   'CRM_API_TOKEN': TOKEN, 'HOST': '127.0.0.1',
+                   'CRM_USUARIO': 'usuario-teste', 'CRM_SENHA': 'senha-teste-123'})
 _spec = importlib.util.spec_from_file_location('dashboard_server', os.path.join(HERE, 'dashboard-server.py'))
 dash = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(dash)
@@ -143,6 +144,26 @@ class ApiTests(unittest.TestCase):
     def test_slug_obrigatorio(self):
         self.assertEqual(jreq('POST', '/api/leads', {'nome': 'sem slug'})[0], 400)
 
+    def test_subdominio_e_previa_gravam_e_voltam(self):
+        slug = slug_novo()
+        code, _ = jreq('POST', '/api/leads', {'slug': slug, 'nome': 'Prévia', 'subdominio': 'previa.exemplo.com.br',
+                                               'previaUrl': 'https://previa.exemplo.com.br/'})
+        self.assertEqual(code, 201)
+        code, lead = jreq('GET', '/api/leads/' + slug)
+        self.assertEqual(code, 200)
+        self.assertEqual(lead['subdominio'], 'previa.exemplo.com.br')
+        self.assertEqual(lead['previaUrl'], 'https://previa.exemplo.com.br/')
+        # Deploy atualiza só o subdomínio; os outros campos ficam como estavam.
+        self.assertEqual(jreq('PATCH', '/api/leads/' + slug, {'subdominio': 'novo.exemplo.com.br'})[0], 200)
+        code, lead = jreq('GET', '/api/leads/' + slug)
+        self.assertEqual(lead['subdominio'], 'novo.exemplo.com.br')
+        self.assertEqual(lead['previaUrl'], 'https://previa.exemplo.com.br/')
+
+    def test_campos_novos_aceitos_pelo_mcp_schema(self):
+        import crm_mcp
+        self.assertIn('subdominio', crm_mcp.CAMPOS_DESC)
+        self.assertIn('previaUrl', crm_mcp.CAMPOS_DESC)
+
     def test_config_nao_expoe_senha(self):
         code, txt = req('GET', '/api/config')
         self.assertEqual(code, 200)
@@ -159,6 +180,99 @@ class ApiTests(unittest.TestCase):
             self.assertEqual(code, 200, caminho)
             self.assertIn('CRM', txt)
             self.assertNotIn('SENHA-SECRETA-TESTE', txt)
+
+    def test_logica_do_dashboard_publica_sem_dados(self):
+        code, txt = req('GET', '/dashboard-logica.js', token=None)
+        self.assertEqual(code, 200)
+        self.assertIn('financeiro', txt)
+        self.assertNotIn(TOKEN, txt)
+        self.assertNotIn('SENHA-SECRETA-TESTE', txt)
+
+
+@unittest.skipUnless(shutil.which('node'), 'node não instalado: testes de dashboard-logica.js pulados')
+class DashboardLogicaTests(unittest.TestCase):
+    def test_regras_do_painel_em_node(self):
+        r = subprocess.run(['node', '--test', os.path.join(HERE, 'test_dashboard_logica.js')],
+                           capture_output=True, text=True, timeout=60, cwd=HERE)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+
+class LoginTests(unittest.TestCase):
+    def test_login_certo_devolve_a_chave(self):
+        code, j = jreq('POST', '/api/login', {'usuario': 'usuario-teste', 'senha': 'senha-teste-123'}, token=None)
+        self.assertEqual(code, 200)
+        self.assertEqual(j['token'], TOKEN)
+
+    def test_senha_errada_401(self):
+        code, j = jreq('POST', '/api/login', {'usuario': 'usuario-teste', 'senha': 'errada'}, token=None)
+        self.assertEqual(code, 401)
+        self.assertNotIn('token', j)
+
+    def test_usuario_errado_401(self):
+        code, _ = jreq('POST', '/api/login', {'usuario': 'outro', 'senha': 'senha-teste-123'}, token=None)
+        self.assertEqual(code, 401)
+
+    def test_login_sem_corpo_401(self):
+        code, _ = jreq('POST', '/api/login', {}, token=None)
+        self.assertEqual(code, 401)
+
+
+class ResumoTests(unittest.TestCase):
+    HOJE = __import__('datetime').date(2026, 12, 22)
+
+    def leads(self):
+        return [
+            {'slug': 'a', 'nome': 'A', 'status': 'fechado', 'valor': 1000, 'pago': 1, 'manutencao': 100,
+             'contratoStatus': 'assinado'},
+            {'slug': 'b', 'nome': 'B', 'status': 'fechado', 'valor': 500, 'pago': 0, 'manutencao': 50},
+            {'slug': 'c', 'nome': 'C', 'status': 'proposta', 'valor': 9999, 'pago': 0, 'manutencao': 999,
+             'dataProposta': '2026-12-10', 'telefone': '13 99999-0000'},
+            {'slug': 'd', 'nome': 'D', 'status': 'proposta', 'dataProposta': '2026-12-20'},
+            {'slug': 'e', 'nome': 'E', 'status': 'proposta', 'dataProposta': None},
+        ]
+
+    def test_financeiro_so_conta_fechados(self):
+        r = dash.resumo_financeiro(self.leads(), self.HOJE)
+        f = r['financeiro']
+        self.assertEqual(f['fechados'], 2)
+        self.assertEqual(f['recebido'], 1000)
+        self.assertEqual(f['aReceber'], 500)
+        self.assertEqual(f['mrr'], 150)
+        self.assertEqual(f['projecao12'], 1000 + 500 + 150 * 12)
+
+    def test_followup_a_partir_de_4_dias(self):
+        r = dash.resumo_financeiro(self.leads(), self.HOJE)
+        self.assertEqual([x['slug'] for x in r['followups']], ['c'])
+        self.assertEqual(r['followups'][0]['dias'], 12)
+        self.assertEqual(r['followups'][0]['telefone'], '13 99999-0000')
+
+    def test_contratos_pendente_por_padrao(self):
+        r = dash.resumo_financeiro(self.leads(), self.HOJE)
+        self.assertEqual(r['contratos'], [
+            {'slug': 'a', 'nome': 'A', 'contratoStatus': 'assinado'},
+            {'slug': 'b', 'nome': 'B', 'contratoStatus': 'pendente'},
+        ])
+
+    def test_lista_vazia_e_campos_ruins(self):
+        r = dash.resumo_financeiro([{'slug': 'x', 'status': 'fechado', 'valor': 'abc', 'pago': 1}], self.HOJE)
+        self.assertEqual(r['financeiro']['recebido'], 0.0)
+        self.assertEqual(r['followups'], [])
+        vazio = dash.resumo_financeiro([], self.HOJE)
+        self.assertEqual(vazio['financeiro']['projecao12'], 0)
+        self.assertEqual(vazio['contratos'], [])
+
+    def test_api_resumo(self):
+        code, r = jreq('GET', '/api/resumo')
+        self.assertEqual(code, 200)
+        self.assertIn('financeiro', r)
+        self.assertIn('followups', r)
+        self.assertIn('contratos', r)
+        self.assertEqual(jreq('GET', '/api/resumo', token='errado')[0], 401)
+
+    def test_mcp_tem_ferramenta_resumo(self):
+        import crm_mcp
+        nomes = [f['name'] for f in crm_mcp.FERRAMENTAS]
+        self.assertIn('resumo_financeiro', nomes)
 
 
 class StartupTests(unittest.TestCase):
@@ -217,7 +331,7 @@ class McpTests(unittest.TestCase):
     def test_tools_list(self):
         r = self.rpc('tools/list')
         nomes = {t['name'] for t in r['result']['tools']}
-        self.assertEqual(nomes, {'listar_leads', 'obter_lead', 'criar_lead', 'atualizar_lead', 'excluir_lead'})
+        self.assertEqual(nomes, {'listar_leads', 'obter_lead', 'criar_lead', 'atualizar_lead', 'excluir_lead', 'resumo_financeiro'})
 
     def test_fluxo_completo_com_acentos(self):
         s = slug_novo()

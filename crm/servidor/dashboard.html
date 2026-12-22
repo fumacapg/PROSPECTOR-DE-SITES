@@ -1,241 +1,528 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>CRM - Leads</title>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CRM — Painel</title>
 <style>
-  :root { --bg:#0f1115; --card:#181b22; --line:#262b35; --txt:#e8eaf0; --mut:#8a93a6; --acc:#6aa9ff; --bad:#ff7070; }
-  * { box-sizing: border-box; }
-  body { margin:0; font:14px/1.4 system-ui, Segoe UI, Roboto, sans-serif; background:var(--bg); color:var(--txt); }
-  header { display:flex; gap:12px; align-items:center; flex-wrap:wrap; padding:14px 18px; border-bottom:1px solid var(--line); }
-  h1 { font-size:18px; margin:0 12px 0 0; }
-  input, select, button { background:var(--card); color:var(--txt); border:1px solid var(--line); border-radius:6px; padding:7px 10px; font:inherit; }
-  input[type=password] { width:260px; }
-  input[type=search] { width:240px; }
-  button { cursor:pointer; }
-  button.primary { background:var(--acc); color:#06121f; border-color:var(--acc); font-weight:600; }
-  .status-bar { display:flex; gap:8px; flex-wrap:wrap; padding:12px 18px; }
-  .chip { background:var(--card); border:1px solid var(--line); border-radius:999px; padding:4px 10px; color:var(--mut); }
-  .chip b { color:var(--txt); }
-  main { padding:0 18px 24px; }
-  table { width:100%; border-collapse:collapse; background:var(--card); border:1px solid var(--line); border-radius:8px; overflow:hidden; }
-  th, td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--line); vertical-align:top; }
-  th { color:var(--mut); font-weight:600; font-size:12px; text-transform:uppercase; letter-spacing:.04em; position:sticky; top:0; background:var(--card); }
-  tr.row { cursor:pointer; }
-  tr.row:hover { background:#1e222b; }
-  .muted { color:var(--mut); }
-  .err { color:var(--bad); padding:10px 0; }
-  .aviso { color:var(--mut); padding:24px 0; text-align:center; }
-  #detalhe { position:fixed; top:0; right:0; bottom:0; width:min(460px, 100%); background:var(--card); border-left:1px solid var(--line); padding:18px; overflow:auto; display:none; box-shadow:-8px 0 24px rgba(0,0,0,.4); }
-  #detalhe.aberto { display:block; }
-  #detalhe dl { display:grid; grid-template-columns: 130px 1fr; gap:6px 10px; margin:12px 0; }
-  #detalhe dt { color:var(--mut); }
-  #detalhe dd { margin:0; word-break:break-word; }
-  .fechar { float:right; }
+:root{
+ --paper:#F0EEE5;--surface:#FAF9F5;--white:#FFFFFF;--ink:#1F1E1D;--muted:#6B675F;--line:#E3DFD5;
+ --accent:#D97757;--accent-2:#C15F3C;--accent-soft:#F4E5DE;
+ --ok:#6A9B72;--ok-soft:#E7EFE8;--warn:#C98A2D;--warn-soft:#F6ECD9;--cinza:#B7B2A7;
+ --fech:#4E8757;--serif:Georgia,'Times New Roman',serif;--sans:-apple-system,'Segoe UI',Roboto,Inter,sans-serif}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--sans);min-height:100vh;display:flex;overflow-x:hidden}
+aside{width:232px;min-height:100vh;background:var(--ink);color:#EDEAE3;padding:22px 14px;position:fixed;top:0;bottom:0;display:flex;flex-direction:column}
+.logo{display:flex;align-items:center;gap:10px;padding:0 10px 20px;border-bottom:1px solid #3A3835;margin-bottom:16px}
+.logo .burst{width:34px;height:34px;border-radius:9px;background:var(--accent);display:flex;align-items:center;justify-content:center;font-size:19px;color:#fff}
+.logo b{font-family:var(--serif);font-size:17px;font-weight:600;letter-spacing:.2px}
+.logo span{display:block;font-size:12px;color:#B8B2A7;margin-top:1px}
+nav{display:flex;flex-direction:column;gap:2px}
+nav button{display:flex;align-items:center;justify-content:space-between;gap:8px;background:none;border:0;color:#CFC9BE;font-size:13.5px;font-weight:600;padding:10px 12px;border-radius:9px;cursor:pointer;text-align:left;font-family:var(--sans)}
+nav button:hover{background:#33312E;color:#fff}
+nav button.on{background:#A9502E;color:#fff}
+.side-foot{margin-top:auto;font-size:12px;color:#B8B2A7;padding:12px 10px;line-height:1.5}
+main{margin-left:232px;flex:1;min-width:0;padding:22px 28px 0;height:100vh;display:flex;flex-direction:column;overflow:hidden}
+#view{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;padding-bottom:14px}
+#view>.stats,#view>.painel,#view>.dica-drag{flex:0 0 auto}
+.topbar{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:16px;flex:0 0 auto}
+.topbar h1{font-family:var(--serif);font-size:26px;font-weight:600;margin:0;letter-spacing:-.2px}
+.topbar .upd{color:var(--muted);font-size:12px}
+.busca{margin-left:auto;background:var(--white);border:1px solid var(--line);border-radius:10px;padding:9px 14px;font-size:13.5px;width:250px;color:var(--ink);font-family:var(--sans)}
+.busca:focus{outline:2px solid var(--accent);border-color:var(--accent)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:14px;margin-bottom:22px}
+.stat{background:var(--white);border:1px solid var(--line);border-radius:14px;padding:16px 18px}
+.stat .n{font-family:var(--serif);font-size:30px;font-weight:600;line-height:1.05}
+.stat .l{color:var(--muted);font-size:12px;margin-top:5px;font-weight:600}
+.stat.laranja .n{color:var(--accent)}.stat.verde .n{color:var(--fech)}.stat.ambar .n{color:var(--warn)}
+.painel{background:var(--white);border:1px solid var(--line);border-radius:14px;padding:20px;margin-bottom:20px}
+.painel h2{font-family:var(--serif);font-size:17px;margin:0 0 14px;font-weight:600}
+.funil .linha{display:grid;grid-template-columns:130px 1fr 40px;align-items:center;gap:12px;margin:9px 0;font-size:12.5px}
+.funil .barra{height:22px;border-radius:6px;background:var(--paper);overflow:hidden}
+.funil .fill{height:100%;border-radius:6px;min-width:2px}
+.board{display:flex;gap:14px;overflow-x:auto;align-items:stretch;flex:1;min-height:0;padding-bottom:4px}
+.col{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px 8px 8px 12px;flex:0 0 272px;width:272px;display:flex;flex-direction:column;min-height:0}
+.cards{flex:1;overflow-y:auto;min-height:0;padding-right:6px}
+.col>h3{font-size:12px;text-transform:uppercase;letter-spacing:.7px;margin:2px 4px 12px;display:flex;justify-content:space-between;color:var(--muted);flex:0 0 auto}
+.card{background:var(--white);border:1px solid var(--line);border-top:3px solid var(--cor,var(--accent));border-radius:11px;padding:13px;margin-bottom:10px;box-shadow:0 1px 2px #0000000a;cursor:grab}
+.card .nm{font-weight:700;font-size:13.5px}
+.card .mt{color:var(--muted);font-size:12px;margin:4px 0}
+.card .motivo{color:var(--muted);font-size:12px;font-style:italic;margin:7px 0;border-left:2px solid var(--line);padding-left:8px;line-height:1.45}
+.card.arrastando{opacity:.45}
+.col.alvo{outline:2px dashed var(--accent);outline-offset:-4px;background:var(--accent-soft)}
+.valor{color:var(--fech);font-weight:800;font-size:13px;margin-top:6px}
+.dica-drag{color:var(--muted);font-size:12px;margin:0 0 10px}
+select.st,select.mini,input.campo,select.campo,textarea.campo{font:inherit;font-size:12.5px;border:1px solid var(--line);border-radius:8px;padding:6px 8px;background:var(--surface);color:var(--ink)}
+select.st{width:100%}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{font-size:12px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);text-align:left;padding:9px 10px;border-bottom:2px solid var(--line);white-space:nowrap}
+td{padding:10px;border-bottom:1px solid var(--line);vertical-align:middle}
+tr:hover td{background:var(--surface)}
+.painel.tab{flex:1 1 auto;display:flex;flex-direction:column;min-height:0;margin-bottom:0}
+.twrap{flex:1;min-height:0;overflow:auto}
+.vazio{color:var(--muted);font-size:12.5px;text-align:center;padding:14px 4px}
+.btn{border:0;border-radius:9px;padding:9px 16px;font-size:13px;font-weight:700;cursor:pointer;font-family:var(--sans)}
+.btn.ver{background:#A9502E;color:#fff}
+.btn.ver:hover{background:#8F4223}
+.btn.baixar{background:var(--paper);color:var(--ink);border:1px solid var(--line)}
+.lbl{display:block;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);margin:12px 0 4px}
+.campo-full{width:100%}
+.msg{font-size:12.5px;color:var(--muted);min-height:18px;margin-top:10px}
+.msg.erro{color:#B0483B}
+#login-bg{position:fixed;inset:0;background:var(--paper);display:none;align-items:center;justify-content:center;z-index:80}
+#login{background:var(--white);border:1px solid var(--line);border-radius:16px;padding:26px;width:360px;max-width:92vw}
+#login h2{font-family:var(--serif);font-size:20px;margin:0 0 4px}
+#login .sub{color:var(--muted);font-size:12.5px;margin-bottom:6px}
+#login .campo-full{margin-bottom:2px}
+#modal-bg{position:fixed;inset:0;background:#00000055;display:none;align-items:center;justify-content:center;z-index:50}
+#modal-bg.aberto{display:flex}
+#modal{background:var(--white);border-radius:16px;padding:22px;width:460px;max-width:92vw;max-height:88vh;overflow-y:auto}
+#modal h2{font-family:var(--serif);font-size:18px;margin:0 0 4px}
+#modal .sub{color:var(--muted);font-size:12.5px}
+#modal .mbot{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}
+#modal .msg{text-align:left}
+.hidden{display:none}
+.mt{color:var(--muted);font-size:12px;margin:2px 0}
+.tag{display:inline-block;font-size:12px;font-weight:800;padding:3px 9px;border-radius:6px}
+.tag.fup{background:var(--warn-soft);color:var(--warn)}
+.fup-item{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--line);font-size:13.5px}
+.fup-item:last-child{border:0}
+.pill{font-size:12px;font-weight:700;padding:3px 10px;border-radius:12px;white-space:nowrap}
+.ct-pendente{background:#B7B2A733;color:#6E6A63}.ct-enviado{background:var(--warn-soft);color:var(--warn)}.ct-assinado{background:var(--ok-soft);color:var(--ok)}
+.fin-check{width:17px;height:17px;accent-color:var(--fech);cursor:pointer}
+select.mini{border:1px solid var(--line);border-radius:8px;padding:5px 8px;font-size:12.5px;background:var(--surface);color:var(--ink)}
 </style>
 </head>
 <body>
-<header>
-  <h1>CRM - Leads</h1>
-  <input id="api" type="text" placeholder="URL da API (vazio = este site)" size="30">
-  <input id="token" type="password" placeholder="Token (CRM_API_TOKEN)" autocomplete="off">
-  <button class="primary" id="entrar">Carregar</button>
-  <button id="sair" title="Esquecer o token neste navegador">Sair</button>
-  <span id="status" class="muted"></span>
-</header>
 
-<div class="status-bar" id="contagens"></div>
+<div id="login-bg">
+  <div id="login">
+    <h2>CRM</h2>
+    <div class="sub">Entre com seu usuário e senha.</div>
+    <label class="lbl">Usuário</label>
+    <input id="lu" class="campo campo-full" type="text" autocomplete="username">
+    <label class="lbl">Senha</label>
+    <input id="ls" class="campo campo-full" type="password" autocomplete="current-password">
+    <div style="margin-top:14px"><button class="btn ver" id="lentrar" style="width:100%">Entrar</button></div>
+    <div class="msg erro" id="lerro"></div>
+  </div>
+</div>
 
-<header style="border-bottom:none; padding-top:0">
-  <select id="filtroStatus"><option value="">Todos os status</option></select>
-  <select id="filtroPlano"><option value="">Todos os planos</option></select>
-  <input id="busca" type="search" placeholder="Buscar nome, nicho, cidade, telefone...">
-  <span class="muted" id="total"></span>
-</header>
-
-<main>
-  <div id="erro" class="err"></div>
-  <table>
-    <thead>
-      <tr>
-        <th>Nome</th><th>Nicho</th><th>Cidade</th><th>Status</th><th>Plano</th>
-        <th>Valor</th><th>Contrato</th><th>Telefone</th>
-      </tr>
-    </thead>
-    <tbody id="linhas"><tr><td colspan="8" class="aviso">Informe o token e clique em Carregar.</td></tr></tbody>
-  </table>
-</main>
-
-<aside id="detalhe">
-  <button class="fechar" id="fecharDetalhe">Fechar</button>
-  <h2 id="dNome" style="margin:0 0 4px"></h2>
-  <div class="muted" id="dSub"></div>
-  <dl id="dCampos"></dl>
+<aside>
+  <div class="logo"><div class="burst">✱</div><div><b>CRM</b><span>Leads e contratos</span></div></div>
+  <nav>
+    <button data-view="painel" class="on">Painel</button>
+    <button data-view="kanban">Kanban</button>
+    <button data-view="tabela">Tabela</button>
+    <button data-view="financeiro">Financeiro</button>
+    <button data-view="followup">Follow-up</button>
+    <button data-view="contratos">Contratos</button>
+    <button data-view="config">Configuração</button>
+    <button id="nsair">Sair</button>
+  </nav>
+  <div class="side-foot">Alterações salvam direto no CRM.</div>
 </aside>
 
+<main>
+  <div class="topbar">
+    <h1 id="titulo">Painel</h1>
+    <span class="upd" id="upd"></span>
+    <input class="busca" id="busca" type="search" placeholder="Buscar nome, nicho, cidade, telefone...">
+  </div>
+  <div id="view"></div>
+</main>
+
+<div id="modal-bg">
+  <div id="modal" data-slug="">
+    <h2 id="m-titulo"></h2>
+    <div class="sub" id="m-sub"></div>
+    <div class="grid2" style="display:grid;grid-template-columns:1fr 1fr;gap:0 12px">
+      <div><label class="lbl">Status</label><select id="m-status" class="campo campo-full"></select></div>
+      <div><label class="lbl">Contrato</label><select id="m-contrato" class="campo campo-full"></select></div>
+      <div><label class="lbl">Plano</label><input id="m-plano" class="campo campo-full" type="text"></div>
+      <div><label class="lbl">Valor (R$)</label><input id="m-valor" class="campo campo-full" type="number" step="0.01"></div>
+      <div><label class="lbl">Telefone</label><input id="m-telefone" class="campo campo-full" type="text"></div>
+      <div><label class="lbl">Subdomínio (deploy)</label><input id="m-subdominio" class="campo campo-full" type="text" placeholder="cliente.exemplo.com.br"></div>
+      <div><label class="lbl">Prévia do site (URL)</label><input id="m-previaUrl" class="campo campo-full" type="text" placeholder="https://..."></div>
+    </div>
+    <label class="lbl">Observações</label>
+    <textarea id="m-obs" class="campo campo-full" rows="3"></textarea>
+    <div class="msg" id="m-msg"></div>
+    <div class="mbot">
+      <button class="btn baixar" id="mcancel">Cancelar</button>
+      <button class="btn ver" id="msalvar">Salvar</button>
+    </div>
+  </div>
+</div>
+
+<script src="/dashboard-logica.js"></script>
 <script>
 (function () {
-  var KEY_TOKEN = 'crm_token';
-  var KEY_API = 'crm_api';
-  var leads = [];
+  var KEY_TOKEN = 'crm_token', KEY_API = 'crm_api';
+  var ORDEM = ['novo','redesenhado','publicado','proposta','proposta_direta','respondeu','fechado','descartado'];
+  var NOMES = {novo:'Novo',redesenhado:'Redesenhado',publicado:'Publicado',proposta:'Proposta',
+    proposta_direta:'Proposta direta',respondeu:'Respondeu',fechado:'Fechado',descartado:'Descartado'};
+  var COR = {novo:'#7A8CA8',redesenhado:'#9C7BB8',publicado:'#5E9DA8',proposta:'#C98A2D',
+    proposta_direta:'#D97757',respondeu:'#6A9B72',fechado:'#4E8757',descartado:'#B7B2A7'};
+  var CONTRATO = ['pendente','enviado','assinado'];
+  var TITULOS = {painel:'Painel',kanban:'Kanban',tabela:'Tabela',financeiro:'Financeiro',
+    followup:'Follow-up',contratos:'Contratos',config:'Configuração'};
+  var CRMLogica = window.CRMLogica;
 
+  var leads = [], view = 'painel', filtroTxt = '';
   var $ = function (id) { return document.getElementById(id); };
-  var esc = function (v) {
+  function esc(v) {
     return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) {
-      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+      return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c];
     });
-  };
-  var moeda = function (v) {
+  }
+  function moeda(v) {
     if (v == null || v === '') return '';
     var n = Number(v);
     return isNaN(n) ? esc(v) : 'R$ ' + n.toFixed(2).replace('.', ',');
-  };
-
-  function base() {
-    var u = ($('api').value || '').trim().replace(/\/+$/, '');
-    return u;
   }
+  function base() { return (localStorage.getItem(KEY_API) || '').replace(/\/+$/, ''); }
+  function token() { return localStorage.getItem(KEY_TOKEN) || ''; }
+  function alerta(texto) { $('upd').textContent = texto; }
 
-  function pedir(caminho, opcoes) {
-    opcoes = opcoes || {};
-    var headers = { 'Authorization': 'Bearer ' + $('token').value.trim() };
-    if (opcoes.body) headers['Content-Type'] = 'application/json';
+  function api(caminho, opts) {
+    opts = opts || {};
+    var h = { 'Authorization': 'Bearer ' + token() };
+    if (opts.body) h['Content-Type'] = 'application/json';
     return fetch(base() + caminho, {
-      method: opcoes.method || 'GET',
-      headers: headers,
-      body: opcoes.body ? JSON.stringify(opcoes.body) : undefined
+      method: opts.method || 'GET', headers: h,
+      body: opts.body ? JSON.stringify(opts.body) : undefined
     }).then(function (r) {
       return r.json().catch(function () { return {}; }).then(function (j) {
+        if (r.status === 401) mostrarLogin('Sessão expirada ou chave inválida. Entre de novo.');
         if (!r.ok) throw new Error((j && j.erro) || ('HTTP ' + r.status));
         return j;
       });
     });
   }
 
+  function mostrarLogin(msg) {
+    localStorage.removeItem(KEY_TOKEN);
+    leads = [];
+    $('login-bg').style.display = 'flex';
+    $('lerro').textContent = msg || '';
+    desenhar();
+  }
+
+  function entrar() {
+    $('lerro').textContent = '';
+    fetch(base() + '/api/login', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ usuario: $('lu').value.trim(), senha: $('ls').value })
+    }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) {
+        if (!r.ok) throw new Error(j.erro || ('HTTP ' + r.status));
+        return j;
+      });
+    }).then(function (j) {
+      localStorage.setItem(KEY_TOKEN, j.token);
+      $('ls').value = '';
+      $('login-bg').style.display = 'none';
+      carregar();
+    }).catch(function (e) { $('lerro').textContent = e.message; });
+  }
+
   function carregar() {
-    $('erro').textContent = '';
-    if (!$('token').value.trim()) { $('erro').textContent = 'Informe o token.'; return; }
-    localStorage.setItem(KEY_API, base());
-    localStorage.setItem(KEY_TOKEN, $('token').value.trim());
-    $('status').textContent = 'Carregando...';
-    pedir('/api/leads').then(function (j) {
+    if (!token()) { mostrarLogin(''); return; }
+    alerta('Carregando...');
+    api('/api/leads').then(function (j) {
       leads = Array.isArray(j) ? j : (j.leads || []);
-      $('status').textContent = 'Atualizado às ' + new Date().toLocaleTimeString('pt-BR');
-      montarFiltros();
+      alerta('Atualizado às ' + new Date().toLocaleTimeString('pt-BR'));
       desenhar();
-    }).catch(function (e) {
-      $('status').textContent = '';
-      $('erro').textContent = 'Falha: ' + e.message + (e.message.indexOf('token') >= 0 ? ' (confira o token)' : '');
+    }).catch(function (e) { alerta('Erro: ' + e.message); });
+  }
+
+  function salvarCampos(slug, campos) {
+    return api('/api/leads/' + encodeURIComponent(slug), { method: 'PATCH', body: campos }).then(function () {
+      var l = leads.filter(function (x) { return x.slug === slug; })[0];
+      if (l) Object.keys(campos).forEach(function (k) { l[k] = campos[k]; });
     });
   }
 
-  function montarFiltros() {
-    var status = {}, planos = {};
-    leads.forEach(function (l) {
-      if (l.status) status[l.status] = (status[l.status] || 0) + 1;
-      if (l.plano) planos[l.plano] = true;
+  function mudarStatus(slug, status) {
+    var l = leads.filter(function (x) { return x.slug === slug; })[0];
+    if (!l || l.status === status) return;
+    var antes = l.status;
+    l.status = status; desenhar();
+    salvarCampos(slug, { status: status }).then(function () {
+      alerta('Status salvo: ' + NOMES[status]);
+    }).catch(function (e) {
+      l.status = antes; desenhar();
+      alerta('Não salvou: ' + e.message);
     });
-    var sel = $('filtroStatus'), atual = sel.value;
-    sel.innerHTML = '<option value="">Todos os status</option>' +
-      Object.keys(status).sort().map(function (s) {
-        return '<option value="' + esc(s) + '">' + esc(s) + ' (' + status[s] + ')</option>';
-      }).join('');
-    sel.value = atual;
-    var selP = $('filtroPlano'), atualP = selP.value;
-    selP.innerHTML = '<option value="">Todos os planos</option>' +
-      Object.keys(planos).sort().map(function (p) {
-        return '<option value="' + esc(p) + '">' + esc(p) + '</option>';
-      }).join('');
-    selP.value = atualP;
-
-    $('contagens').innerHTML = Object.keys(status).sort().map(function (s) {
-      return '<span class="chip">' + esc(s) + ' <b>' + status[s] + '</b></span>';
-    }).join('') + '<span class="chip">Total <b>' + leads.length + '</b></span>';
   }
 
   function filtrados() {
-    var st = $('filtroStatus').value, pl = $('filtroPlano').value;
-    var q = $('busca').value.trim().toLowerCase();
+    var q = filtroTxt.toLowerCase();
     return leads.filter(function (l) {
-      if (st && l.status !== st) return false;
-      if (pl && l.plano !== pl) return false;
       if (!q) return true;
-      return ['slug', 'nome', 'nicho', 'cidade', 'email', 'telefone', 'whatsapp'].some(function (c) {
+      return ['slug','nome','nicho','cidade','email','telefone','whatsapp'].some(function (c) {
         return String(l[c] || '').toLowerCase().indexOf(q) >= 0;
       });
-    }).sort(function (a, b) {
-      return String(a.nome || '').localeCompare(String(b.nome || ''), 'pt-BR', { sensitivity: 'base' });
     });
   }
 
-  function desenhar() {
-    var lista = filtrados();
-    $('total').textContent = lista.length + ' de ' + leads.length;
-    if (!lista.length) {
-      $('linhas').innerHTML = '<tr><td colspan="8" class="aviso">Nenhum lead com esse filtro.</td></tr>';
-      return;
-    }
-    $('linhas').innerHTML = lista.map(function (l) {
-      return '<tr class="row" data-slug="' + esc(l.slug) + '">' +
-        '<td>' + esc(l.nome) + '</td>' +
-        '<td>' + esc(l.nicho) + '</td>' +
-        '<td>' + esc(l.cidade) + '</td>' +
-        '<td>' + esc(l.status) + '</td>' +
-        '<td>' + esc(l.plano) + '</td>' +
-        '<td>' + moeda(l.valor) + '</td>' +
-        '<td>' + esc(l.contratoStatus) + '</td>' +
-        '<td>' + esc(l.telefone || l.whatsapp) + '</td>' +
-        '</tr>';
-    }).join('');
+  function setView(v) {
+    view = v;
+    document.querySelectorAll('nav button[data-view]').forEach(function (b) {
+      b.classList.toggle('on', b.getAttribute('data-view') === v);
+    });
+    $('titulo').textContent = TITULOS[v];
+    desenhar();
   }
 
-  var CAMPOS_DETALHE = [
-    ['Status', 'status'], ['Plano', 'plano'], ['Valor', 'valor', moeda],
-    ['Setup isento', 'valorSetupIsento', moeda], ['Manutenção', 'manutencao', moeda],
-    ['Pagamento manutenção', 'pagamentoManutencao'], ['Dia de pagamento', 'diaPagamento'],
-    ['Contrato', 'contratoStatus'], ['Contrato em', 'contratoEm'], ['Pago', 'pago'],
-    ['Telefone', 'telefone'], ['WhatsApp', 'whatsapp'], ['E-mail', 'email'],
-    ['Site antigo', 'siteAntigo'], ['Site novo', 'urlNova'], ['Motivo', 'motivo'],
-    ['Proposta em', 'dataProposta'], ['Nota', 'nota'], ['Avaliações', 'avaliacoes'],
-    ['Observações', 'obs'], ['Atualizado', 'atualizado']
-  ];
+  function desenhar() {
+    if (view === 'painel') return vPainel();
+    if (view === 'kanban') return vKanban();
+    if (view === 'tabela') return vTabela();
+    if (view === 'financeiro') return vFinanceiro();
+    if (view === 'followup') return vFollowup();
+    if (view === 'contratos') return vContratos();
+    return vConfig();
+  }
 
-  function abrirDetalhe(slug) {
+  function vPainel() {
+    var cont = {};
+    leads.forEach(function (l) { cont[l.status] = (cont[l.status] || 0) + 1; });
+    var proposta = (cont.proposta || 0) + (cont.proposta_direta || 0);
+    var max = Math.max.apply(null, [1].concat(ORDEM.map(function (s) { return cont[s] || 0; })));
+    var funil = ORDEM.map(function (s) {
+      var n = cont[s] || 0;
+      return '<div class="linha"><span>' + NOMES[s] + '</span><div class="barra"><div class="fill" style="width:' +
+        (n / max * 100) + '%;background:' + COR[s] + '"></div></div><b>' + n + '</b></div>';
+    }).join('');
+    $('view').innerHTML =
+      '<div class="stats">' +
+        '<div class="stat"><div class="n">' + leads.length + '</div><div class="l">Leads no total</div></div>' +
+        '<div class="stat laranja"><div class="n">' + (cont.novo || 0) + '</div><div class="l">Novos</div></div>' +
+        '<div class="stat ambar"><div class="n">' + proposta + '</div><div class="l">Em proposta</div></div>' +
+        '<div class="stat verde"><div class="n">' + ((cont.respondeu || 0) + (cont.fechado || 0)) + '</div><div class="l">Responderam ou fecharam</div></div>' +
+      '</div>' +
+      '<div class="painel funil"><h2>Funil</h2>' + funil + '</div>';
+  }
+
+  function cardHtml(l) {
+    return '<div class="card" draggable="true" data-slug="' + esc(l.slug) + '" style="--cor:' + COR[l.status] + '">' +
+      '<div class="nm">' + esc(l.nome) + '</div>' +
+      '<div class="mt">' + esc([l.nicho, l.cidade].filter(Boolean).join(' · ')) + '</div>' +
+      (l.motivo ? '<div class="motivo">' + esc(l.motivo) + '</div>' : '') +
+      (l.valor ? '<div class="valor">' + moeda(l.valor) + '</div>' : '') +
+      ((l.telefone || l.whatsapp) ? '<div class="mt">' + esc(l.telefone || l.whatsapp) + '</div>' : '') +
+      '</div>';
+  }
+
+  function vKanban() {
+    var q = filtrados();
+    var cols = ORDEM.map(function (s) {
+      var itens = q.filter(function (l) { return l.status === s; });
+      return '<div class="col" data-status="' + s + '"><h3><span>' + NOMES[s] + '</span><span>' + itens.length + '</span></h3>' +
+        '<div class="cards">' + (itens.length ? itens.map(cardHtml).join('') : '<div class="vazio">Nenhum</div>') + '</div></div>';
+    }).join('');
+    $('view').innerHTML = '<p class="dica-drag">Arraste um card para outra coluna para mudar o status. Clique no card para editar.</p>' +
+      '<div class="board">' + cols + '</div>';
+    ligarKanban();
+  }
+
+  function ligarKanban() {
+    document.querySelectorAll('#view .card').forEach(function (c) {
+      c.addEventListener('dragstart', function (e) {
+        e.dataTransfer.setData('text/plain', c.getAttribute('data-slug'));
+        c.classList.add('arrastando');
+      });
+      c.addEventListener('dragend', function () { c.classList.remove('arrastando'); });
+      c.addEventListener('click', function () { abrirModal(c.getAttribute('data-slug')); });
+    });
+    document.querySelectorAll('#view .col').forEach(function (col) {
+      col.addEventListener('dragover', function (e) { e.preventDefault(); col.classList.add('alvo'); });
+      col.addEventListener('dragleave', function () { col.classList.remove('alvo'); });
+      col.addEventListener('drop', function (e) {
+        e.preventDefault(); col.classList.remove('alvo');
+        mudarStatus(e.dataTransfer.getData('text/plain'), col.getAttribute('data-status'));
+      });
+    });
+  }
+
+  function vTabela() {
+    var lista = filtrados().slice().sort(function (a, b) {
+      return String(a.nome || '').localeCompare(String(b.nome || ''), 'pt-BR', { sensitivity: 'base' });
+    });
+    var linhas = lista.map(function (l) {
+      return '<tr>' +
+        '<td style="cursor:pointer" data-abrir="' + esc(l.slug) + '"><b>' + esc(l.nome) + '</b></td>' +
+        '<td>' + esc(l.nicho) + '</td><td>' + esc(l.cidade) + '</td>' +
+        '<td><select class="st" data-status-de="' + esc(l.slug) + '">' +
+          ORDEM.map(function (s) { return '<option value="' + s + '"' + (s === l.status ? ' selected' : '') + '>' + NOMES[s] + '</option>'; }).join('') +
+        '</select></td>' +
+        '<td>' + esc(l.plano) + '</td><td>' + moeda(l.valor) + '</td>' +
+        '<td>' + esc(l.contratoStatus) + '</td><td>' + esc(l.telefone || l.whatsapp) + '</td></tr>';
+    }).join('');
+    $('view').innerHTML = '<div class="painel tab"><div class="twrap"><table><thead><tr>' +
+      '<th>Nome</th><th>Nicho</th><th>Cidade</th><th>Status</th><th>Plano</th><th>Valor</th><th>Contrato</th><th>Telefone</th>' +
+      '</tr></thead><tbody>' + (linhas || '<tr><td colspan="8" class="vazio">Nenhum lead</td></tr>') +
+      '</tbody></table></div></div>';
+    document.querySelectorAll('#view select[data-status-de]').forEach(function (s) {
+      s.addEventListener('change', function () { mudarStatus(s.getAttribute('data-status-de'), s.value); });
+    });
+    document.querySelectorAll('#view td[data-abrir]').forEach(function (td) {
+      td.addEventListener('click', function () { abrirModal(td.getAttribute('data-abrir')); });
+    });
+  }
+
+  function fmt(n) {
+    return 'R$ ' + Number(n || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+  function pillCt(st) {
+    st = st || 'pendente';
+    return '<span class="pill ct-' + st + '">' + st.charAt(0).toUpperCase() + st.slice(1) + '</span>';
+  }
+
+  function vFinanceiro() {
+    var f = CRMLogica.financeiro(leads);
+    var stats = [
+      ['Recebido', fmt(f.recebido), 'verde'],
+      ['A receber', fmt(f.aReceber), 'ambar'],
+      ['Manutenções (MRR)', fmt(f.mrr) + '/mês', 'laranja'],
+      ['Projeção 12 meses', fmt(f.projecao12), 'verde']
+    ].map(function (x) {
+      return '<div class="stat ' + x[2] + '"><div class="n">' + x[1] + '</div><div class="l">' + x[0] + '</div></div>';
+    }).join('');
+    var tabela = f.fechados.length ?
+      '<table><thead><tr><th>Cliente</th><th>Valor</th><th>Pago</th><th>Manutenção/mês</th><th>Contrato</th></tr></thead><tbody>' +
+      f.fechados.map(function (l) {
+        return '<tr><td><b>' + esc(l.nome) + '</b></td><td>' + (l.valor ? fmt(l.valor) : '—') + '</td>' +
+          '<td><input type="checkbox" class="fin-check" data-pago="' + esc(l.slug) + '"' + (l.pago ? ' checked' : '') + '></td>' +
+          '<td>' + (l.manutencao ? fmt(l.manutencao) : '—') + '</td><td>' + pillCt(l.contratoStatus) + '</td></tr>';
+      }).join('') + '</tbody></table>' :
+      '<div class="vazio">Sem fechamentos ainda. Arraste um card para "Fechado" no Kanban.</div>';
+    $('view').innerHTML = '<div class="stats">' + stats + '</div><div class="painel" style="overflow-x:auto"><h2>Fechamentos</h2>' + tabela + '</div>';
+    document.querySelectorAll('#view input[data-pago]').forEach(function (c) {
+      c.addEventListener('change', function () {
+        salvarCampos(c.getAttribute('data-pago'), { pago: c.checked ? 1 : 0 }).then(function () {
+          alerta('Pagamento salvo.'); desenhar();
+        }).catch(function (e) { alerta('Não salvou: ' + e.message); desenhar(); });
+      });
+    });
+  }
+
+  function vFollowup() {
+    var fu = CRMLogica.followups(leads);
+    var itens = fu.map(function (l) {
+      return '<div class="fup-item">' +
+        '<div style="flex:1"><b>' + esc(l.nome) + '</b><div class="mt">' + esc([l.nicho, l.cidade].filter(Boolean).join(' · ')) + '</div></div>' +
+        '<span class="tag fup">' + CRMLogica.dias(l.dataProposta) + ' dias</span>' +
+        '<span class="mt">' + esc(l.telefone || l.whatsapp) + '</span></div>';
+    }).join('');
+    $('view').innerHTML = '<div class="painel"><h2>Propostas aguardando follow-up (' + CRMLogica.FOLLOWUP_DIAS + ' dias ou mais)</h2>' +
+      (fu.length ? itens : '<div class="vazio">Nenhum follow-up pendente.</div>') + '</div>';
+  }
+
+  function vContratos() {
+    var cs = CRMLogica.contratos(leads);
+    var linhas = cs.map(function (c) {
+      return '<tr><td><b>' + esc(c.nome) + '</b></td><td><select class="mini" data-contrato="' + esc(c.slug) + '">' +
+        CONTRATO.map(function (x) {
+          return '<option value="' + x + '"' + (x === c.contratoStatus ? ' selected' : '') + '>' + x + '</option>';
+        }).join('') + '</select></td><td>' + pillCt(c.contratoStatus) + '</td></tr>';
+    }).join('');
+    $('view').innerHTML = '<div class="painel" style="overflow-x:auto">' + (cs.length ?
+      '<table><thead><tr><th>Cliente</th><th>Status do contrato</th><th></th></tr></thead><tbody>' + linhas + '</tbody></table>' :
+      '<div class="vazio">Nenhum cliente fechado ainda.</div>') +
+      '<p class="dica-drag">Os arquivos dos contratos (Word e folha para imprimir) continuam sendo gerados pelo Claude no plugin e não ficam neste painel.</p></div>';
+    document.querySelectorAll('#view select[data-contrato]').forEach(function (s) {
+      s.addEventListener('change', function () {
+        salvarCampos(s.getAttribute('data-contrato'), { contratoStatus: s.value }).then(function () {
+          alerta('Contrato salvo.'); desenhar();
+        }).catch(function (e) { alerta('Não salvou: ' + e.message); desenhar(); });
+      });
+    });
+  }
+
+  function vConfig() {
+    $('view').innerHTML = '<div class="painel" style="max-width:560px"><h2>Configuração</h2>' +
+      '<label class="lbl">URL da API (vazio = este site)</label>' +
+      '<input id="c-api" class="campo campo-full" type="text" value="' + esc(localStorage.getItem(KEY_API) || '') + '">' +
+      '<label class="lbl">Chave da API</label>' +
+      '<input id="c-token" class="campo campo-full" type="password" autocomplete="off" value="' + esc(token()) + '">' +
+      '<div style="margin-top:14px;display:flex;gap:8px">' +
+        '<button class="btn ver" id="c-salvar">Salvar</button>' +
+        '<button class="btn baixar" id="c-esquecer">Esquecer a chave</button>' +
+      '</div>' +
+      '<div class="msg" id="c-msg"></div></div>';
+    $('c-salvar').onclick = function () {
+      localStorage.setItem(KEY_API, $('c-api').value.trim());
+      var t = $('c-token').value.trim();
+      if (t) localStorage.setItem(KEY_TOKEN, t); else localStorage.removeItem(KEY_TOKEN);
+      $('c-msg').textContent = 'Salvo neste navegador.';
+      carregar();
+    };
+    $('c-esquecer').onclick = function () { mostrarLogin('Chave esquecida neste navegador.'); };
+  }
+
+  var PRIMEIRO = null;
+  function abrirModal(slug) {
     var l = leads.filter(function (x) { return x.slug === slug; })[0];
     if (!l) return;
-    $('dNome').textContent = l.nome || l.slug;
-    $('dSub').textContent = [l.nicho, l.cidade].filter(Boolean).join(' · ');
-    $('dCampos').innerHTML = CAMPOS_DETALHE.map(function (c) {
-      var v = l[c[1]];
-      if (v == null || v === '') return '';
-      var fmt = c[2] ? c[2](v) : esc(v);
-      return '<dt>' + c[0] + '</dt><dd>' + fmt + '</dd>';
-    }).join('');
-    $('detalhe').classList.add('aberto');
+    $('modal').setAttribute('data-slug', slug);
+    $('m-titulo').textContent = l.nome || l.slug;
+    $('m-sub').textContent = [l.nicho, l.cidade].filter(Boolean).join(' · ');
+    $('m-status').innerHTML = ORDEM.map(function (s) { return '<option value="' + s + '">' + NOMES[s] + '</option>'; }).join('');
+    $('m-status').value = l.status || 'novo';
+    $('m-contrato').innerHTML = CONTRATO.map(function (c) { return '<option value="' + c + '">' + c + '</option>'; }).join('');
+    $('m-contrato').value = l.contratoStatus || 'pendente';
+    $('m-plano').value = l.plano || '';
+    $('m-valor').value = (l.valor == null) ? '' : l.valor;
+    $('m-telefone').value = l.telefone || '';
+    $('m-subdominio').value = l.subdominio || '';
+    $('m-previaUrl').value = l.previaUrl || '';
+    $('m-obs').value = l.obs || '';
+    $('m-msg').textContent = '';
+    $('modal-bg').classList.add('aberto');
+  }
+  function fecharModal() { $('modal-bg').classList.remove('aberto'); }
+  function salvarModal() {
+    var slug = $('modal').getAttribute('data-slug');
+    var v = $('m-valor').value.trim();
+    if (v !== '' && isNaN(Number(v))) { $('m-msg').textContent = 'Valor inválido.'; $('m-msg').className = 'msg erro'; return; }
+    var campos = {
+      status: $('m-status').value,
+      contratoStatus: $('m-contrato').value,
+      plano: $('m-plano').value.trim() || null,
+      valor: v === '' ? null : Number(v),
+      telefone: $('m-telefone').value.trim() || null,
+      subdominio: $('m-subdominio').value.trim() || null,
+      previaUrl: $('m-previaUrl').value.trim() || null,
+      obs: $('m-obs').value.trim() || null
+    };
+    $('m-msg').className = 'msg';
+    $('m-msg').textContent = 'Salvando...';
+    salvarCampos(slug, campos).then(function () {
+      fecharModal();
+      alerta('Lead salvo.');
+      desenhar();
+    }).catch(function (e) {
+      $('m-msg').className = 'msg erro';
+      $('m-msg').textContent = 'Não salvou: ' + e.message;
+    });
   }
 
-  $('entrar').onclick = carregar;
-  $('token').addEventListener('keydown', function (e) { if (e.key === 'Enter') carregar(); });
-  $('filtroStatus').onchange = desenhar;
-  $('filtroPlano').onchange = desenhar;
-  $('busca').oninput = desenhar;
-  $('linhas').onclick = function (e) {
-    var tr = e.target.closest('tr.row');
-    if (tr) abrirDetalhe(tr.getAttribute('data-slug'));
-  };
-  $('fecharDetalhe').onclick = function () { $('detalhe').classList.remove('aberto'); };
-  $('sair').onclick = function () {
-    localStorage.removeItem(KEY_TOKEN);
-    $('token').value = '';
-    leads = []; desenhar(); montarFiltros();
-    $('status').textContent = 'Token esquecido neste navegador.';
-  };
+  document.querySelectorAll('nav button[data-view]').forEach(function (b) {
+    b.onclick = function () { setView(b.getAttribute('data-view')); };
+  });
+  $('nsair').onclick = function () { mostrarLogin('Você saiu.'); };
+  $('busca').oninput = function () { filtroTxt = this.value; desenhar(); };
+  $('lentrar').onclick = entrar;
+  $('ls').addEventListener('keydown', function (e) { if (e.key === 'Enter') entrar(); });
+  $('mcancel').onclick = fecharModal;
+  $('msalvar').onclick = salvarModal;
+  $('modal-bg').addEventListener('click', function (e) { if (e.target.id === 'modal-bg') fecharModal(); });
 
-  // Restaura a URL e o token salvos neste navegador (ficam só no localStorage deste PC).
-  $('api').value = localStorage.getItem(KEY_API) || '';
-  $('token').value = localStorage.getItem(KEY_TOKEN) || '';
-  if ($('token').value) carregar();
+  setView('painel');
+  if (token()) carregar(); else mostrarLogin('');
 })();
 </script>
 </body>

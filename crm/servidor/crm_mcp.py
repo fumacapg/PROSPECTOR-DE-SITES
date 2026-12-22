@@ -19,7 +19,9 @@ TOKEN = os.environ.get('CRM_API_TOKEN', '').strip()
 CAMPOS_DESC = ('nome, nicho, cidade, nota (número), avaliacoes (inteiro), email, telefone, whatsapp, '
                'siteAntigo, motivo, status, urlNova, dataProposta, valor (número), obs, contratoStatus, '
                'contratoEm, manutencao (número), pago (0/1), docCliente, endCliente, plano, '
-               'pagamentoManutencao, diaPagamento (1-31), valorSetupIsento (número)')
+               'pagamentoManutencao, diaPagamento (1-31), valorSetupIsento (número), '
+               'subdominio (ex.: cliente.exemplo.com.br, preenchido pelo deploy na Hostinger), '
+               'previaUrl (URL completa da prévia do site)')
 
 SCHEMA_CAMPOS = {'type': 'object', 'additionalProperties': False,
                  'description': 'Campos do lead. Campos desconhecidos são recusados. Use null para limpar. '
@@ -44,6 +46,10 @@ FERRAMENTAS = [
      'description': 'Altera campos de um lead existente. Envia só o que muda.',
      'inputSchema': {'type': 'object', 'properties': {
          'slug': {'type': 'string'}, 'campos': SCHEMA_CAMPOS}, 'required': ['slug', 'campos']}},
+    {'name': 'resumo_financeiro',
+     'description': 'Resumo do negócio: financeiro (recebido, a receber, MRR das manutenções, projeção de 12 meses), '
+                    'follow-ups (propostas paradas há 4 dias ou mais) e status dos contratos dos clientes fechados.',
+     'inputSchema': {'type': 'object', 'properties': {}}},
     {'name': 'excluir_lead',
      'description': 'Apaga um lead de forma permanente. Só executa com confirmar=true, e só depois que o usuário confirmar.',
      'inputSchema': {'type': 'object', 'properties': {
@@ -103,6 +109,8 @@ def executar(nome, args):
         return chamar_api('POST', '/api/leads', corpo)
     if nome == 'atualizar_lead':
         return chamar_api('PATCH', '/api/leads/' + _slug(args), _campos(args))
+    if nome == 'resumo_financeiro':
+        return chamar_api('GET', '/api/resumo')
     if nome == 'excluir_lead':
         if args.get('confirmar') is not True:
             raise ErroFerramenta('exclusão recusada: envie confirmar=true somente após confirmação do usuário')

@@ -10,7 +10,7 @@ Servidor: HOST=0.0.0.0 DB_PATH=/data/prospector.db CRM_API_TOKEN=<segredo> pytho
 Variáveis: HOST, PORT, DB_PATH, CONFIG_PATH, CRM_API_TOKEN, NO_BROWSER.
 Rotas: ver servidor/API.md.
 """
-import hmac, json, os, sqlite3, sys, webbrowser
+import datetime, hmac, json, os, sqlite3, sys, webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlsplit
 
@@ -20,11 +20,13 @@ CONFIG = os.environ.get('CONFIG_PATH') or os.path.join(PASTA, 'prospector-config
 HOST = os.environ.get('HOST', '127.0.0.1')
 PORTA = int(os.environ.get('PORT', '8765'))
 TOKEN = os.environ.get('CRM_API_TOKEN', '').strip()
+USUARIO = os.environ.get('CRM_USUARIO', '').strip()
+SENHA = os.environ.get('CRM_SENHA', '')
 
 CAMPOS = ['slug','nome','nicho','cidade','nota','avaliacoes','email','telefone','whatsapp',
           'siteAntigo','motivo','status','urlNova','dataProposta','valor','obs',
           'contratoStatus','contratoEm','manutencao','pago','docCliente','endCliente',
-          'plano','pagamentoManutencao','diaPagamento','valorSetupIsento']
+          'plano','pagamentoManutencao','diaPagamento','valorSetupIsento','subdominio','previaUrl']
 INTEIROS = {'avaliacoes', 'pago', 'diaPagamento'}
 REAIS = {'nota', 'valor', 'manutencao', 'valorSetupIsento'}
 FILTROS = ('status', 'plano', 'contratoStatus')
@@ -48,7 +50,8 @@ def conexao():
         contratoStatus TEXT DEFAULT 'pendente', contratoEm TEXT, manutencao REAL, pago INTEGER DEFAULT 0,
         atualizado TEXT DEFAULT (datetime('now','localtime')))''')
     for col, tipo in [('contratoStatus',"TEXT DEFAULT 'pendente'"),('contratoEm','TEXT'),('manutencao','REAL'),('pago','INTEGER DEFAULT 0'),('docCliente','TEXT'),('endCliente','TEXT'),
-                       ('plano','TEXT'),('pagamentoManutencao','TEXT'),('diaPagamento','INTEGER'),('valorSetupIsento','REAL')]:
+                       ('plano','TEXT'),('pagamentoManutencao','TEXT'),('diaPagamento','INTEGER'),('valorSetupIsento','REAL'),
+                       ('subdominio','TEXT'),('previaUrl','TEXT')]:
         try: c.execute('ALTER TABLE leads ADD COLUMN %s %s' % (col, tipo))
         except sqlite3.OperationalError: pass
     return c
@@ -123,6 +126,40 @@ def listar(qs):
     c = conexao(); c.row_factory = sqlite3.Row
     try: return [dict(r) for r in c.execute(sql, params).fetchall()]
     finally: c.close()
+
+FOLLOWUP_DIAS = 4
+
+def _num(v):
+    try: return float(v or 0)
+    except (TypeError, ValueError): return 0.0
+
+def _dias(iso, hoje):
+    """Dias corridos desde uma data AAAA-MM-DD; 0 se vazia ou inválida."""
+    if not iso: return 0
+    try: d = datetime.date.fromisoformat(str(iso)[:10])
+    except ValueError: return 0
+    return (hoje - d).days
+
+def resumo_financeiro(leads, hoje=None):
+    """Financeiro, follow-ups e contratos. Mesmas regras de dashboard-logica.js."""
+    hoje = hoje or datetime.date.today()
+    fechados = [l for l in leads if l.get('status') == 'fechado']
+    recebido = sum(_num(l.get('valor')) for l in fechados if l.get('pago'))
+    a_receber = sum(_num(l.get('valor')) for l in fechados if not l.get('pago'))
+    mrr = sum(_num(l.get('manutencao')) for l in fechados)
+    followups = [
+        {'slug': l['slug'], 'nome': l.get('nome'), 'dias': _dias(l.get('dataProposta'), hoje),
+         'telefone': l.get('telefone') or l.get('whatsapp')}
+        for l in leads
+        if l.get('status') == 'proposta' and _dias(l.get('dataProposta'), hoje) >= FOLLOWUP_DIAS
+    ]
+    return {
+        'financeiro': {'recebido': recebido, 'aReceber': a_receber, 'mrr': mrr,
+                       'projecao12': recebido + a_receber + mrr * 12, 'fechados': len(fechados)},
+        'followups': followups,
+        'contratos': [{'slug': l['slug'], 'nome': l.get('nome'),
+                       'contratoStatus': l.get('contratoStatus') or 'pendente'} for l in fechados],
+    }
 
 def config_publica():
     cfg = ler_config()
@@ -211,12 +248,14 @@ class App(BaseHTTPRequestHandler):
             qs = parse_qs(url.query)
             if partes == ['api', 'health'] and metodo == 'GET':
                 return self._json(200, {'ok': True})
+            if partes == ['api', 'login'] and metodo == 'POST':
+                return self._login(self._corpo())
             if partes[:1] != ['api']:
                 # Arquivos da pasta NUNCA são servidos (banco e config têm dados pessoais e senha).
                 # Só a página do dashboard (sem dados) é pública. Os dados vêm da API com o token,
                 # que o usuário digita no navegador.
-                if metodo == 'GET' and partes in ([], ['dashboard.html']):
-                    return self._dashboard()
+                if metodo == 'GET' and partes in ([], ['dashboard.html'], ['dashboard-logica.js']):
+                    return self._publico(partes)
                 return self._json(404, {'erro': 'rota'})
             if not self._autorizado():
                 return self._json(401, {'erro': 'token ausente ou inválido'})
@@ -226,13 +265,30 @@ class App(BaseHTTPRequestHandler):
         except sqlite3.Error as e:
             return self._json(500, {'erro': 'banco: %s' % e})
 
-    def _dashboard(self):
-        caminho = os.path.join(PASTA, 'dashboard.html')
+    def _login(self, dados):
+        # Usuário e senha ficam nas variáveis CRM_USUARIO e CRM_SENHA. Sem elas, o login fica desligado.
+        if not (USUARIO and SENHA and TOKEN):
+            return self._json(503, {'erro': 'login não configurado no servidor'})
+        usuario = str(dados.get('usuario', '')).encode('utf-8')
+        senha = str(dados.get('senha', '')).encode('utf-8')
+        # Sem 'and' curto-circuito: as duas comparações sempre rodam.
+        ok = hmac.compare_digest(usuario, USUARIO.encode('utf-8')) & hmac.compare_digest(senha, SENHA.encode('utf-8'))
+        if not ok:
+            return self._json(401, {'erro': 'usuário ou senha inválidos'})
+        return self._json(200, {'token': TOKEN})
+
+    def _publico(self, partes):
+        # Só estes dois arquivos são públicos: página e regras de cálculo (sem dados).
+        if partes == ['dashboard-logica.js']:
+            nome, tipo = 'dashboard-logica.js', 'application/javascript; charset=utf-8'
+        else:
+            nome, tipo = 'dashboard.html', 'text/html; charset=utf-8'
+        caminho = os.path.join(PASTA, nome)
         if not os.path.exists(caminho):
-            return self._json(404, {'erro': 'dashboard.html não está nesta pasta'})
+            return self._json(404, {'erro': nome + ' não está nesta pasta'})
         with open(caminho, 'rb') as f: corpo = f.read()
         self.send_response(200)
-        self.send_header('Content-Type', 'text/html; charset=utf-8')
+        self.send_header('Content-Type', tipo)
         self.send_header('Content-Length', str(len(corpo)))
         self.end_headers(); self.wfile.write(corpo)
 
@@ -241,6 +297,8 @@ class App(BaseHTTPRequestHandler):
             if m == 'GET': return self._json(200, config_publica())
             if m == 'PUT':
                 atualizar_config(self._corpo()); return self._json(200, {'ok': True})
+        elif partes == ['api', 'resumo'] and m == 'GET':
+            return self._json(200, resumo_financeiro(listar({})))
         elif partes == ['api', 'leads']:
             if m == 'GET': return self._json(200, listar(qs))
             if m == 'POST': return self._criar(self._corpo())
