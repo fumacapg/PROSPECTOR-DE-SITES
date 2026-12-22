@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CRM - Leads</title>
+<style>
+  :root { --bg:#0f1115; --card:#181b22; --line:#262b35; --txt:#e8eaf0; --mut:#8a93a6; --acc:#6aa9ff; --bad:#ff7070; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:14px/1.4 system-ui, Segoe UI, Roboto, sans-serif; background:var(--bg); color:var(--txt); }
+  header { display:flex; gap:12px; align-items:center; flex-wrap:wrap; padding:14px 18px; border-bottom:1px solid var(--line); }
+  h1 { font-size:18px; margin:0 12px 0 0; }
+  input, select, button { background:var(--card); color:var(--txt); border:1px solid var(--line); border-radius:6px; padding:7px 10px; font:inherit; }
+  input[type=password] { width:260px; }
+  input[type=search] { width:240px; }
+  button { cursor:pointer; }
+  button.primary { background:var(--acc); color:#06121f; border-color:var(--acc); font-weight:600; }
+  .status-bar { display:flex; gap:8px; flex-wrap:wrap; padding:12px 18px; }
+  .chip { background:var(--card); border:1px solid var(--line); border-radius:999px; padding:4px 10px; color:var(--mut); }
+  .chip b { color:var(--txt); }
+  main { padding:0 18px 24px; }
+  table { width:100%; border-collapse:collapse; background:var(--card); border:1px solid var(--line); border-radius:8px; overflow:hidden; }
+  th, td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--mut); font-weight:600; font-size:12px; text-transform:uppercase; letter-spacing:.04em; position:sticky; top:0; background:var(--card); }
+  tr.row { cursor:pointer; }
+  tr.row:hover { background:#1e222b; }
+  .muted { color:var(--mut); }
+  .err { color:var(--bad); padding:10px 0; }
+  .aviso { color:var(--mut); padding:24px 0; text-align:center; }
+  #detalhe { position:fixed; top:0; right:0; bottom:0; width:min(460px, 100%); background:var(--card); border-left:1px solid var(--line); padding:18px; overflow:auto; display:none; box-shadow:-8px 0 24px rgba(0,0,0,.4); }
+  #detalhe.aberto { display:block; }
+  #detalhe dl { display:grid; grid-template-columns: 130px 1fr; gap:6px 10px; margin:12px 0; }
+  #detalhe dt { color:var(--mut); }
+  #detalhe dd { margin:0; word-break:break-word; }
+  .fechar { float:right; }
+</style>
+</head>
+<body>
+<header>
+  <h1>CRM - Leads</h1>
+  <input id="api" type="text" placeholder="URL da API (vazio = este site)" size="30">
+  <input id="token" type="password" placeholder="Token (CRM_API_TOKEN)" autocomplete="off">
+  <button class="primary" id="entrar">Carregar</button>
+  <button id="sair" title="Esquecer o token neste navegador">Sair</button>
+  <span id="status" class="muted"></span>
+</header>
+
+<div class="status-bar" id="contagens"></div>
+
+<header style="border-bottom:none; padding-top:0">
+  <select id="filtroStatus"><option value="">Todos os status</option></select>
+  <select id="filtroPlano"><option value="">Todos os planos</option></select>
+  <input id="busca" type="search" placeholder="Buscar nome, nicho, cidade, telefone...">
+  <span class="muted" id="total"></span>
+</header>
+
+<main>
+  <div id="erro" class="err"></div>
+  <table>
+    <thead>
+      <tr>
+        <th>Nome</th><th>Nicho</th><th>Cidade</th><th>Status</th><th>Plano</th>
+        <th>Valor</th><th>Contrato</th><th>Telefone</th>
+      </tr>
+    </thead>
+    <tbody id="linhas"><tr><td colspan="8" class="aviso">Informe o token e clique em Carregar.</td></tr></tbody>
+  </table>
+</main>
+
+<aside id="detalhe">
+  <button class="fechar" id="fecharDetalhe">Fechar</button>
+  <h2 id="dNome" style="margin:0 0 4px"></h2>
+  <div class="muted" id="dSub"></div>
+  <dl id="dCampos"></dl>
+</aside>
+
+<script>
+(function () {
+  var KEY_TOKEN = 'crm_token';
+  var KEY_API = 'crm_api';
+  var leads = [];
+
+  var $ = function (id) { return document.getElementById(id); };
+  var esc = function (v) {
+    return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  };
+  var moeda = function (v) {
+    if (v == null || v === '') return '';
+    var n = Number(v);
+    return isNaN(n) ? esc(v) : 'R$ ' + n.toFixed(2).replace('.', ',');
+  };
+
+  function base() {
+    var u = ($('api').value || '').trim().replace(/\/+$/, '');
+    return u;
+  }
+
+  function pedir(caminho, opcoes) {
+    opcoes = opcoes || {};
+    var headers = { 'Authorization': 'Bearer ' + $('token').value.trim() };
+    if (opcoes.body) headers['Content-Type'] = 'application/json';
+    return fetch(base() + caminho, {
+      method: opcoes.method || 'GET',
+      headers: headers,
+      body: opcoes.body ? JSON.stringify(opcoes.body) : undefined
+    }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) {
+        if (!r.ok) throw new Error((j && j.erro) || ('HTTP ' + r.status));
+        return j;
+      });
+    });
+  }
+
+  function carregar() {
+    $('erro').textContent = '';
+    if (!$('token').value.trim()) { $('erro').textContent = 'Informe o token.'; return; }
+    localStorage.setItem(KEY_API, base());
+    localStorage.setItem(KEY_TOKEN, $('token').value.trim());
+    $('status').textContent = 'Carregando...';
+    pedir('/api/leads').then(function (j) {
+      leads = Array.isArray(j) ? j : (j.leads || []);
+      $('status').textContent = 'Atualizado às ' + new Date().toLocaleTimeString('pt-BR');
+      montarFiltros();
+      desenhar();
+    }).catch(function (e) {
+      $('status').textContent = '';
+      $('erro').textContent = 'Falha: ' + e.message + (e.message.indexOf('token') >= 0 ? ' (confira o token)' : '');
+    });
+  }
+
+  function montarFiltros() {
+    var status = {}, planos = {};
+    leads.forEach(function (l) {
+      if (l.status) status[l.status] = (status[l.status] || 0) + 1;
+      if (l.plano) planos[l.plano] = true;
+    });
+    var sel = $('filtroStatus'), atual = sel.value;
+    sel.innerHTML = '<option value="">Todos os status</option>' +
+      Object.keys(status).sort().map(function (s) {
+        return '<option value="' + esc(s) + '">' + esc(s) + ' (' + status[s] + ')</option>';
+      }).join('');
+    sel.value = atual;
+    var selP = $('filtroPlano'), atualP = selP.value;
+    selP.innerHTML = '<option value="">Todos os planos</option>' +
+      Object.keys(planos).sort().map(function (p) {
+        return '<option value="' + esc(p) + '">' + esc(p) + '</option>';
+      }).join('');
+    selP.value = atualP;
+
+    $('contagens').innerHTML = Object.keys(status).sort().map(function (s) {
+      return '<span class="chip">' + esc(s) + ' <b>' + status[s] + '</b></span>';
+    }).join('') + '<span class="chip">Total <b>' + leads.length + '</b></span>';
+  }
+
+  function filtrados() {
+    var st = $('filtroStatus').value, pl = $('filtroPlano').value;
+    var q = $('busca').value.trim().toLowerCase();
+    return leads.filter(function (l) {
+      if (st && l.status !== st) return false;
+      if (pl && l.plano !== pl) return false;
+      if (!q) return true;
+      return ['slug', 'nome', 'nicho', 'cidade', 'email', 'telefone', 'whatsapp'].some(function (c) {
+        return String(l[c] || '').toLowerCase().indexOf(q) >= 0;
+      });
+    }).sort(function (a, b) {
+      return String(a.nome || '').localeCompare(String(b.nome || ''), 'pt-BR', { sensitivity: 'base' });
+    });
+  }
+
+  function desenhar() {
+    var lista = filtrados();
+    $('total').textContent = lista.length + ' de ' + leads.length;
+    if (!lista.length) {
+      $('linhas').innerHTML = '<tr><td colspan="8" class="aviso">Nenhum lead com esse filtro.</td></tr>';
+      return;
+    }
+    $('linhas').innerHTML = lista.map(function (l) {
+      return '<tr class="row" data-slug="' + esc(l.slug) + '">' +
+        '<td>' + esc(l.nome) + '</td>' +
+        '<td>' + esc(l.nicho) + '</td>' +
+        '<td>' + esc(l.cidade) + '</td>' +
+        '<td>' + esc(l.status) + '</td>' +
+        '<td>' + esc(l.plano) + '</td>' +
+        '<td>' + moeda(l.valor) + '</td>' +
+        '<td>' + esc(l.contratoStatus) + '</td>' +
+        '<td>' + esc(l.telefone || l.whatsapp) + '</td>' +
+        '</tr>';
+    }).join('');
+  }
+
+  var CAMPOS_DETALHE = [
+    ['Status', 'status'], ['Plano', 'plano'], ['Valor', 'valor', moeda],
+    ['Setup isento', 'valorSetupIsento', moeda], ['Manutenção', 'manutencao', moeda],
+    ['Pagamento manutenção', 'pagamentoManutencao'], ['Dia de pagamento', 'diaPagamento'],
+    ['Contrato', 'contratoStatus'], ['Contrato em', 'contratoEm'], ['Pago', 'pago'],
+    ['Telefone', 'telefone'], ['WhatsApp', 'whatsapp'], ['E-mail', 'email'],
+    ['Site antigo', 'siteAntigo'], ['Site novo', 'urlNova'], ['Motivo', 'motivo'],
+    ['Proposta em', 'dataProposta'], ['Nota', 'nota'], ['Avaliações', 'avaliacoes'],
+    ['Observações', 'obs'], ['Atualizado', 'atualizado']
+  ];
+
+  function abrirDetalhe(slug) {
+    var l = leads.filter(function (x) { return x.slug === slug; })[0];
+    if (!l) return;
+    $('dNome').textContent = l.nome || l.slug;
+    $('dSub').textContent = [l.nicho, l.cidade].filter(Boolean).join(' · ');
+    $('dCampos').innerHTML = CAMPOS_DETALHE.map(function (c) {
+      var v = l[c[1]];
+      if (v == null || v === '') return '';
+      var fmt = c[2] ? c[2](v) : esc(v);
+      return '<dt>' + c[0] + '</dt><dd>' + fmt + '</dd>';
+    }).join('');
+    $('detalhe').classList.add('aberto');
+  }
+
+  $('entrar').onclick = carregar;
+  $('token').addEventListener('keydown', function (e) { if (e.key === 'Enter') carregar(); });
+  $('filtroStatus').onchange = desenhar;
+  $('filtroPlano').onchange = desenhar;
+  $('busca').oninput = desenhar;
+  $('linhas').onclick = function (e) {
+    var tr = e.target.closest('tr.row');
+    if (tr) abrirDetalhe(tr.getAttribute('data-slug'));
+  };
+  $('fecharDetalhe').onclick = function () { $('detalhe').classList.remove('aberto'); };
+  $('sair').onclick = function () {
+    localStorage.removeItem(KEY_TOKEN);
+    $('token').value = '';
+    leads = []; desenhar(); montarFiltros();
+    $('status').textContent = 'Token esquecido neste navegador.';
+  };
+
+  // Restaura a URL e o token salvos neste navegador (ficam só no localStorage deste PC).
+  $('api').value = localStorage.getItem(KEY_API) || '';
+  $('token').value = localStorage.getItem(KEY_TOKEN) || '';
+  if ($('token').value) carregar();
+})();
+</script>
+</body>
+</html>

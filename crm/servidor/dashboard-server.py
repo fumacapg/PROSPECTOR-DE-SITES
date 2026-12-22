@@ -213,8 +213,9 @@ class App(BaseHTTPRequestHandler):
                 return self._json(200, {'ok': True})
             if partes[:1] != ['api']:
                 # Arquivos da pasta NUNCA são servidos (banco e config têm dados pessoais e senha).
-                # O dashboard só vai ao ar sem token (uso local).
-                if metodo == 'GET' and not TOKEN and partes in ([], ['dashboard.html']):
+                # Só a página do dashboard (sem dados) é pública. Os dados vêm da API com o token,
+                # que o usuário digita no navegador.
+                if metodo == 'GET' and partes in ([], ['dashboard.html']):
                     return self._dashboard()
                 return self._json(404, {'erro': 'rota'})
             if not self._autorizado():

@@ -150,8 +150,15 @@ class ApiTests(unittest.TestCase):
         self.assertTrue(json.loads(txt)['hostgator']['senhaDefinida'])
 
     def test_arquivos_da_pasta_nao_sao_servidos(self):
-        for caminho in ('/', '/prospector-config.json', '/prospector.db', '/dashboard.html', '/dashboard-server.py'):
+        for caminho in ('/prospector-config.json', '/prospector.db', '/dashboard-server.py'):
             self.assertEqual(req('GET', caminho, token=None)[0], 404, caminho)
+
+    def test_dashboard_publico_sem_dados(self):
+        for caminho in ('/', '/dashboard.html'):
+            code, txt = req('GET', caminho, token=None)
+            self.assertEqual(code, 200, caminho)
+            self.assertIn('CRM', txt)
+            self.assertNotIn('SENHA-SECRETA-TESTE', txt)
 
 
 class StartupTests(unittest.TestCase):
