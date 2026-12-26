@@ -378,5 +378,87 @@ class McpTests(unittest.TestCase):
         self.assertIn('indisponível', res['content'][0]['text'])
 
 
+class McpHttpTests(unittest.TestCase):
+    """POST /mcp: mesmas ferramentas do crm_mcp.py, direto no banco, com Bearer."""
+    rid = 0
+
+    def rpc(self, metodo, params=None, token=TOKEN):
+        McpHttpTests.rid += 1
+        msg = {'jsonrpc': '2.0', 'id': McpHttpTests.rid, 'method': metodo}
+        if params is not None: msg['params'] = params
+        return jreq('POST', '/mcp', msg, token=token)
+
+    def ferramenta(self, nome, args):
+        code, r = self.rpc('tools/call', {'name': nome, 'arguments': args})
+        self.assertEqual(code, 200)
+        res = r['result']
+        return res['isError'], json.loads(res['content'][0]['text'])
+
+    def test_exige_token(self):
+        self.assertEqual(self.rpc('ping', token=None)[0], 401)
+        self.assertEqual(self.rpc('ping', token='errado')[0], 401)
+
+    def test_so_post(self):
+        self.assertEqual(req('GET', '/mcp')[0], 405)
+
+    def test_initialize_e_ping(self):
+        code, r = self.rpc('initialize', {'protocolVersion': '2024-11-05'})
+        self.assertEqual(code, 200)
+        self.assertIn('tools', r['result']['capabilities'])
+        self.assertEqual(self.rpc('ping'), (200, {'jsonrpc': '2.0', 'id': McpHttpTests.rid, 'result': {}}))
+
+    def test_notificacao_responde_202_sem_corpo(self):
+        self.assertEqual(req('POST', '/mcp', {'jsonrpc': '2.0', 'method': 'notifications/initialized'}), (202, ''))
+
+    def test_tools_list_tem_as_seis_ferramentas(self):
+        _, r = self.rpc('tools/list')
+        nomes = {t['name'] for t in r['result']['tools']}
+        self.assertEqual(nomes, {'listar_leads', 'obter_lead', 'criar_lead', 'atualizar_lead',
+                                 'excluir_lead', 'resumo_financeiro'})
+
+    def test_metodo_desconhecido_e_json_invalido(self):
+        _, r = self.rpc('nao/existe')
+        self.assertEqual(r['error']['code'], -32601)
+        self.assertEqual(req('POST', '/mcp', bruto=b'{nao json')[0], 400)
+
+    def test_crud_pela_ferramenta(self):
+        s = slug_novo()
+        erro, r = self.ferramenta('criar_lead', {'slug': s, 'campos': {'nome': 'Oficina MCP', 'cidade': 'Santos'}})
+        self.assertFalse(erro); self.assertTrue(r['criado'])
+
+        erro, lead = self.ferramenta('obter_lead', {'slug': s})
+        self.assertFalse(erro); self.assertEqual(lead['nome'], 'Oficina MCP')
+
+        erro, r = self.ferramenta('atualizar_lead', {'slug': s, 'campos': {'status': 'proposta', 'dataProposta': '2026-12-20'}})
+        self.assertFalse(erro)
+        erro, lead = self.ferramenta('obter_lead', {'slug': s})
+        self.assertEqual(lead['status'], 'proposta')
+        self.assertEqual(lead['nome'], 'Oficina MCP')  # não apagou o resto
+
+        erro, lista = self.ferramenta('listar_leads', {'status': 'proposta', 'busca': 'Oficina MCP'})
+        self.assertFalse(erro); self.assertIn(s, [x['slug'] for x in lista])
+
+        erro, r = self.ferramenta('resumo_financeiro', {})
+        self.assertFalse(erro); self.assertIn(s, [f['slug'] for f in r['followups']])
+
+    def test_excluir_exige_confirmacao(self):
+        s = slug_novo()
+        self.ferramenta('criar_lead', {'slug': s, 'campos': {'nome': 'Apagar'}})
+        erro, r = self.ferramenta('excluir_lead', {'slug': s, 'confirmar': False})
+        self.assertTrue(erro); self.assertIn('confirmar=true', r['erro'])
+        erro, r = self.ferramenta('excluir_lead', {'slug': s, 'confirmar': True})
+        self.assertFalse(erro)
+        erro, r = self.ferramenta('obter_lead', {'slug': s})
+        self.assertTrue(erro)
+
+    def test_erros_de_regra_viram_iserror(self):
+        erro, r = self.ferramenta('criar_lead', {'slug': slug_novo(), 'campos': {'campoInexistente': 1}})
+        self.assertTrue(erro); self.assertIn('campos desconhecidos', r['erro'])
+        erro, r = self.ferramenta('atualizar_lead', {'slug': 'nao-existe-' + uuid.uuid4().hex})
+        self.assertTrue(erro)
+        erro, r = self.ferramenta('ferramenta_que_nao_existe', {})
+        self.assertTrue(erro)
+
+
 if __name__ == '__main__':
     unittest.main()

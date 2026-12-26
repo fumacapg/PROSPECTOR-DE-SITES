@@ -8,11 +8,13 @@ Servidor: HOST=0.0.0.0 DB_PATH=/data/prospector.db CRM_API_TOKEN=<segredo> pytho
   Sem CRM_API_TOKEN, o servidor só sobe em 127.0.0.1.
 
 Variáveis: HOST, PORT, DB_PATH, CONFIG_PATH, CRM_API_TOKEN, NO_BROWSER.
-Rotas: ver servidor/API.md.
+Rotas: ver servidor/API.md. Também POST /mcp (MCP via HTTP, Bearer igual à API).
 """
 import datetime, hmac, json, os, sqlite3, sys, webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlsplit
+
+from crm_mcp import FERRAMENTAS, PROTOCOLO  # schemas das ferramentas MCP (só dados, sem efeitos ao importar)
 
 PASTA = os.path.dirname(os.path.abspath(__file__))
 DB = os.environ.get('DB_PATH') or os.path.join(PASTA, 'prospector.db')
@@ -208,6 +210,110 @@ def atualizar_config(corpo):
         cfg['contratante'] = ct
     gravar_config(cfg)
 
+def op_obter(slug):
+    c = conexao(); c.row_factory = sqlite3.Row
+    try: r = c.execute('SELECT * FROM leads WHERE slug=?', (slug,)).fetchone()
+    finally: c.close()
+    if r is None: return 404, {'erro': 'lead não encontrado', 'slug': slug}
+    return 200, dict(r)
+
+def op_criar(corpo):
+    slug = corpo.get('slug')
+    if not isinstance(slug, str) or not slug.strip():
+        raise ValueError('slug obrigatório (texto)')
+    slug = slug.strip()
+    campos = normalizar(corpo)
+    c = conexao()
+    try:
+        if existe(c, slug):  # upsert: atualiza só os campos enviados, sem zerar o resto
+            atualizar_campos(c, slug, campos); c.commit()
+            return 200, {'ok': True, 'slug': slug, 'criado': False}
+        cols = ['slug'] + list(campos)
+        c.execute('INSERT INTO leads (%s) VALUES (%s)' % (','.join(cols), ','.join('?' * len(cols))),
+                  [slug] + list(campos.values()))
+        c.commit()
+    finally: c.close()
+    return 201, {'ok': True, 'slug': slug, 'criado': True}
+
+def op_atualizar(slug, corpo):
+    if 'slug' in corpo and str(corpo['slug']) != slug:
+        raise ValueError('o slug não muda por esta rota')
+    campos = normalizar(corpo)
+    c = conexao()
+    try:
+        if not existe(c, slug):
+            return 404, {'erro': 'lead não encontrado', 'slug': slug}
+        atualizar_campos(c, slug, campos); c.commit()
+    finally: c.close()
+    return 200, {'ok': True, 'slug': slug}
+
+def op_excluir(slug):
+    c = conexao()
+    try:
+        if not existe(c, slug):
+            return 404, {'erro': 'lead não encontrado', 'slug': slug}
+        c.execute('DELETE FROM leads WHERE slug=?', (slug,)); c.commit()
+    finally: c.close()
+    return 200, {'ok': True, 'slug': slug}
+
+# --- MCP (Streamable HTTP, JSON-RPC em POST /mcp) -------------------------------------------
+# Mesmas ferramentas do crm_mcp.py, mas executadas direto no banco (sem HTTP interno).
+
+def _slug_arg(args):
+    slug = args.get('slug')
+    if not isinstance(slug, str) or not slug.strip():
+        raise ValueError('slug obrigatório')
+    return slug.strip()
+
+def _campos_arg(args):
+    campos = args.get('campos')
+    if not isinstance(campos, dict) or not campos:
+        raise ValueError('campos obrigatório: objeto com pelo menos um campo')
+    return campos
+
+def mcp_chamar(nome, args):
+    """Retorna (status, dados). Erros de regra sobem como ValueError."""
+    if nome == 'listar_leads':
+        qs = {k: [args[k]] for k in ('status', 'plano', 'contratoStatus', 'busca') if args.get(k)}
+        return 200, listar(qs)
+    if nome == 'obter_lead':
+        return op_obter(_slug_arg(args))
+    if nome == 'criar_lead':
+        corpo = dict(args.get('campos') or {})
+        corpo['slug'] = _slug_arg(args)
+        return op_criar(corpo)
+    if nome == 'atualizar_lead':
+        return op_atualizar(_slug_arg(args), _campos_arg(args))
+    if nome == 'resumo_financeiro':
+        return 200, resumo_financeiro(listar({}))
+    if nome == 'excluir_lead':
+        if args.get('confirmar') is not True:
+            raise ValueError('exclusão recusada: envie confirmar=true somente após confirmação do usuário')
+        return op_excluir(_slug_arg(args))
+    raise ValueError('ferramenta desconhecida: %s' % nome)
+
+def mcp_tool_call(params):
+    try:
+        status, dados = mcp_chamar(params.get('name'), params.get('arguments') or {})
+        erro = status >= 400
+    except ValueError as e:
+        dados, erro = {'erro': str(e)}, True
+    texto = json.dumps(dados, ensure_ascii=False, indent=2, default=str)
+    return {'content': [{'type': 'text', 'text': texto}], 'isError': erro}
+
+def mcp_tratar(metodo, params):
+    """Campo 'result' da resposta JSON-RPC; LookupError para método desconhecido."""
+    if metodo == 'initialize':
+        return {'protocolVersion': PROTOCOLO, 'capabilities': {'tools': {}},
+                'serverInfo': {'name': 'crm-prospector', 'version': '1.0.0'}}
+    if metodo == 'ping':
+        return {}
+    if metodo == 'tools/list':
+        return {'tools': FERRAMENTAS}
+    if metodo == 'tools/call':
+        return mcp_tool_call(params)
+    raise LookupError('método não suportado: %s' % metodo)
+
 class App(BaseHTTPRequestHandler):
     server_version = 'ProspectorCRM/3'
 
@@ -250,6 +356,10 @@ class App(BaseHTTPRequestHandler):
                 return self._json(200, {'ok': True})
             if partes == ['api', 'login'] and metodo == 'POST':
                 return self._login(self._corpo())
+            if partes == ['mcp']:
+                if metodo != 'POST': return self._json(405, {'erro': 'use POST em /mcp'})
+                if not self._autorizado(): return self._json(401, {'erro': 'token ausente ou inválido'})
+                return self._mcp(self._corpo())
             if partes[:1] != ['api']:
                 # Arquivos da pasta NUNCA são servidos (banco e config têm dados pessoais e senha).
                 # Só a página do dashboard (sem dados) é pública. Os dados vêm da API com o token,
@@ -276,6 +386,20 @@ class App(BaseHTTPRequestHandler):
         if not ok:
             return self._json(401, {'erro': 'usuário ou senha inválidos'})
         return self._json(200, {'token': TOKEN})
+
+    def _mcp(self, msg):
+        if not isinstance(msg, dict) or not isinstance(msg.get('method'), str):
+            return self._json(400, {'jsonrpc': '2.0', 'id': None,
+                                    'error': {'code': -32600, 'message': 'requisição JSON-RPC inválida'}})
+        if 'id' not in msg:  # notificação (ex.: notifications/initialized): sem corpo na resposta
+            self.send_response(202); self.send_header('Content-Length', '0'); self.end_headers()
+            return
+        try:
+            resultado = mcp_tratar(msg['method'], msg.get('params') or {})
+        except LookupError as e:
+            return self._json(200, {'jsonrpc': '2.0', 'id': msg['id'],
+                                    'error': {'code': -32601, 'message': str(e)}})
+        return self._json(200, {'jsonrpc': '2.0', 'id': msg['id'], 'result': resultado})
 
     def _publico(self, partes):
         # Só estes dois arquivos são públicos: página e regras de cálculo (sem dados).
@@ -310,50 +434,16 @@ class App(BaseHTTPRequestHandler):
         return self._json(404, {'erro': 'rota'})
 
     def _obter(self, slug):
-        c = conexao(); c.row_factory = sqlite3.Row
-        try: r = c.execute('SELECT * FROM leads WHERE slug=?', (slug,)).fetchone()
-        finally: c.close()
-        if r is None: return self._json(404, {'erro': 'lead não encontrado', 'slug': slug})
-        return self._json(200, dict(r))
+        return self._json(*op_obter(slug))
 
     def _criar(self, corpo):
-        slug = corpo.get('slug')
-        if not isinstance(slug, str) or not slug.strip():
-            raise ValueError('slug obrigatório (texto)')
-        slug = slug.strip()
-        campos = normalizar(corpo)
-        c = conexao()
-        try:
-            if existe(c, slug):  # upsert: atualiza só os campos enviados, sem zerar o resto
-                atualizar_campos(c, slug, campos); c.commit()
-                return self._json(200, {'ok': True, 'slug': slug, 'criado': False})
-            cols = ['slug'] + list(campos)
-            c.execute('INSERT INTO leads (%s) VALUES (%s)' % (','.join(cols), ','.join('?' * len(cols))),
-                      [slug] + list(campos.values()))
-            c.commit()
-        finally: c.close()
-        return self._json(201, {'ok': True, 'slug': slug, 'criado': True})
+        return self._json(*op_criar(corpo))
 
     def _atualizar(self, slug, corpo):
-        if 'slug' in corpo and str(corpo['slug']) != slug:
-            raise ValueError('o slug não muda por esta rota')
-        campos = normalizar(corpo)
-        c = conexao()
-        try:
-            if not existe(c, slug):
-                return self._json(404, {'erro': 'lead não encontrado', 'slug': slug})
-            atualizar_campos(c, slug, campos); c.commit()
-        finally: c.close()
-        return self._json(200, {'ok': True, 'slug': slug})
+        return self._json(*op_atualizar(slug, corpo))
 
     def _excluir(self, slug):
-        c = conexao()
-        try:
-            if not existe(c, slug):
-                return self._json(404, {'erro': 'lead não encontrado', 'slug': slug})
-            c.execute('DELETE FROM leads WHERE slug=?', (slug,)); c.commit()
-        finally: c.close()
-        return self._json(200, {'ok': True, 'slug': slug})
+        return self._json(*op_excluir(slug))
 
 def criar_servidor(host=None, porta=None):
     """Usado pelo __main__ e pelos testes."""

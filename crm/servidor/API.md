@@ -59,6 +59,12 @@ curl -X PATCH -H "Authorization: Bearer $CRM_API_TOKEN" -H "Content-Type: applic
 
 `crm_mcp.py` expõe as mesmas operações como ferramentas MCP (`listar_leads`, `obter_lead`, `criar_lead`, `atualizar_lead`, `excluir_lead`) e `resumo_financeiro` (chama `GET /api/resumo`). Ele chama esta API, então precisa de `CRM_URL` e, se houver token, `CRM_API_TOKEN`.
 
+**MCP remoto (sem Python local):** `POST /mcp` no próprio servidor, JSON-RPC 2.0 (`initialize`, `ping`, `tools/list`, `tools/call`). Usa o mesmo `Authorization: Bearer <CRM_API_TOKEN>` da API, executa as ferramentas direto no banco e responde `202` sem corpo para notificações. `GET /mcp` devolve 405. Registro no Claude Code:
+
+```
+claude mcp add --transport http crm https://crm-api.carloscarmo.com.br/mcp --header "Authorization: Bearer <CRM_API_TOKEN>"
+```
+
 Registro no Claude Code:
 
 ```
